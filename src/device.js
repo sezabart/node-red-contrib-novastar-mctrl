@@ -24,6 +24,33 @@ class NovastarError extends Error {
 const hex = (n) => `0x${(n >>> 0).toString(16).padStart(8, '0')}`;
 
 /**
+ * Geometry registers differ between card generations; each area starts at a
+ * given port index and stores width/height/offsetX/offsetY as u16 LE at
+ * base+0 / +2 / +4 / +6.
+ */
+const PORT_AREAS = [
+  { from: 0, base: 0x02000051, stride: 9, name: 'legacy' },
+  { from: 4, base: 0x020000b1, stride: 4, name: 'new' },
+  { from: 8, base: 0x02000131, stride: 8, name: 'new16' },
+  { from: 16, base: 0x02010241, stride: 9, name: 'new32' },
+];
+
+function portRegionAddresses(port) {
+  let area = PORT_AREAS[0];
+  for (const candidate of PORT_AREAS) {
+    if (port >= candidate.from) area = candidate;
+  }
+  const base = area.base + area.stride * (port - area.from);
+  return {
+    name: area.name,
+    width: base,
+    height: base + 2,
+    x: base + 4,
+    y: base + 6,
+  };
+}
+
+/**
  * High-level API for one sending card (MCTRL300/600/...).
  *
  * Addressing reminder: brightness and every other display register live on the
@@ -31,12 +58,19 @@ const hex = (n) => `0x${(n >>> 0).toString(16).padStart(8, '0')}`;
  * works for writes but is rejected for reads (ack 0x05).
  */
 class NovastarDevice {
-  constructor(transport, { ports = 2, logger = null, model = 'unknown' } = {}) {
+  constructor(
+    transport,
+    { ports = 2, logger = null, model = 'unknown', pitchMm = null, orientation = null } = {},
+  ) {
     this.transport = transport;
     this.ports = ports;
     this.logger = logger;
     this.model = model;
-    this.info = { model, modelId: null, serial: null, baudRate: null };
+    // Pixel pitch and panel orientation are NOT stored on the sending card;
+    // they come from the NovaLCT project, so they are configuration.
+    this.pitchMm = pitchMm;
+    this.orientation = orientation;
+    this.info = { model, modelId: null, serial: null, baudRate: null, transport: null };
   }
 
   /**
@@ -47,7 +81,32 @@ class NovastarDevice {
    * @param {number} [opts.ports=2]
    * @param {string} [opts.model]
    */
-  static async open({ path, baudRate, ports = 2, model = undefined, timeout, logger = null } = {}) {
+  static async open({
+    path,
+    host,
+    tcpPort,
+    baudRate,
+    ports = 2,
+    model = undefined,
+    pitchMm = null,
+    orientation = null,
+    timeout,
+    logger = null,
+  } = {}) {
+    const options = { ports, logger, model: model || 'unknown', pitchMm, orientation };
+
+    // Ethernet controllers (MCTRL660, VX, ...) speak the same frames on TCP 5200.
+    if (host) {
+      // eslint-disable-next-line global-require
+      const { TcpTransport } = require('./transport/tcp');
+      const transport = new TcpTransport({ host, port: tcpPort, timeout, logger });
+      await transport.open();
+      const device = new NovastarDevice(transport, options);
+      await device.probe();
+      device.info.transport = `tcp://${host}:${transport.port}`;
+      return device;
+    }
+
     // eslint-disable-next-line global-require
     const { SerialTransport } = require('./transport/serial');
     const candidates = baudRate ? [baudRate] : [115200, 1048576, 1000000, 921600];
@@ -58,9 +117,10 @@ class NovastarDevice {
       const transport = new SerialTransport({ path: resolvedPath, baudRate: baud, timeout, logger });
       try {
         await transport.open();
-        const device = new NovastarDevice(transport, { ports, logger, model: model || 'unknown' });
+        const device = new NovastarDevice(transport, options);
         await device.probe();
         device.info.baudRate = baud;
+        device.info.transport = `serial://${resolvedPath}`;
         return device;
       } catch (err) {
         lastError = err;
@@ -180,6 +240,72 @@ class NovastarDevice {
     const width = await this.read(Registers.SCREEN_WIDTH, 2, { deviceType: DeviceType.SenderCard });
     const height = await this.read(Registers.SCREEN_HEIGHT, 2, { deviceType: DeviceType.SenderCard });
     return { width: width.readUInt16LE(0), height: height.readUInt16LE(0) };
+  }
+
+  /**
+   * Region (in pixels) that one output port drives inside the sender canvas.
+   * `x`/`y` are the offset of the real LEDs inside the video frame, which is
+   * what content has to be drawn at. On our cabinet this is 0,0 / 72x144.
+   */
+  async getScreenRegion(port = 0) {
+    const area = portRegionAddresses(port);
+    const readU16 = async (addr) =>
+      (await this.read(addr, 2, { deviceType: DeviceType.SenderCard })).readUInt16LE(0);
+
+    const width = await readU16(area.width);
+    const height = await readU16(area.height);
+    const x = await readU16(area.x);
+    const y = await readU16(area.y);
+
+    const plausible = width > 0 && width <= 32767 && height > 0 && height <= 32767 && x <= 32767 && y <= 32767;
+    if (!plausible) {
+      throw new NovastarError(
+        `implausible port region ${width}x${height}+${x}+${y} (${area.name})`,
+        { section: 'screen' },
+      );
+    }
+    return { x, y, width, height, port: port + 1, area: area.name };
+  }
+
+  /** Screen region + physical size derived from the configured pixel pitch. */
+  async getScreen(port = 0) {
+    let region = null;
+    try {
+      region = await this.getScreenRegion(port);
+    } catch {
+      region = null;
+    }
+
+    const size = region || (await this.getScreenSize());
+    const screen = {
+      x: region ? region.x : null,
+      y: region ? region.y : null,
+      width: size.width,
+      height: size.height,
+    };
+
+    if (this.pitchMm) {
+      screen.pitchMm = this.pitchMm;
+      screen.widthMm = Math.round(screen.width * this.pitchMm * 10) / 10;
+      screen.heightMm = Math.round(screen.height * this.pitchMm * 10) / 10;
+    }
+    if (this.orientation) screen.orientation = this.orientation;
+    return screen;
+  }
+
+  /**
+   * Ambient light sensor on the sending card.
+   * Bit 15 of the reading = sensor present/valid, low 15 bits = lux.
+   */
+  async getLightSensor({ trigger = true } = {}) {
+    if (trigger) {
+      await this.write(Registers.LIGHT_SENSOR_TRIGGER, [0x3c], {
+        deviceType: DeviceType.SenderCard,
+      });
+    }
+    const data = await this.read(Registers.LIGHT_SENSOR, 2, { deviceType: DeviceType.SenderCard });
+    const raw = data.readUInt16LE(0);
+    return { valid: (raw & 0x8000) !== 0, lux: raw & 0x7fff, raw };
   }
 
   /**
@@ -346,8 +472,10 @@ class NovastarDevice {
     };
 
     status.controller = (await attempt('controller', () => this.getControllerInfo())) || {};
-    status.screen = (await attempt('screen', () => this.getScreenSize())) || {};
+    if (this.info.transport) status.controller.transport = this.info.transport;
+    status.screen = (await attempt('screen', () => this.getScreen())) || {};
     status.brightness = await attempt('brightness', () => this.getBrightness());
+    status.light = await attempt('light', () => this.getLightSensor());
 
     for (let p = 0; p < ports; p++) {
       const card = await attempt(`port${p + 1}`, () => this.probePort(p));

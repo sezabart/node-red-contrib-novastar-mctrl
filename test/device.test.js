@@ -26,6 +26,11 @@ function fakeMctrl300() {
       return { data: Buffer.from('00312b0500000067', 'hex') };
     if (sender && req.address === Registers.SCREEN_WIDTH) return { data: Buffer.from([0x48, 0x00]) };
     if (sender && req.address === Registers.SCREEN_HEIGHT) return { data: Buffer.from([0x90, 0x00]) };
+    if (sender && req.address === Registers.PORT_WIDTH) return { data: Buffer.from([0x48, 0x00]) };
+    if (sender && req.address === Registers.PORT_HEIGHT) return { data: Buffer.from([0x90, 0x00]) };
+    if (sender && req.address === Registers.PORT_OFFSET_X) return { data: Buffer.from([0x00, 0x00]) };
+    if (sender && req.address === Registers.PORT_OFFSET_Y) return { data: Buffer.from([0x00, 0x00]) };
+    if (sender && req.address === Registers.LIGHT_SENSOR) return { data: Buffer.from([0x23, 0x80]) };
 
     if (!sender && req.address === Registers.BRIGHTNESS) {
       if (req.port !== 0) return { ack: 1, data: Buffer.alloc(0) };
@@ -152,7 +157,7 @@ test('getStatus aggregates everything and decodes telemetry', async () => {
   const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
   const status = await device.getStatus();
   assert.equal(status.ok, true);
-  assert.deepEqual(status.screen, { width: 72, height: 144 });
+  assert.deepEqual(status.screen, { x: 0, y: 0, width: 72, height: 144 });
   assert.equal(status.brightness.raw, 77);
   assert.equal(status.ports.length, 2);
 
@@ -163,6 +168,28 @@ test('getStatus aggregates everything and decodes telemetry', async () => {
   assert.equal(card.powerOk, true);
 
   assert.equal(status.ports[1].present, false);
+});
+
+test('reads the pixel region of an output port', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  const region = await device.getScreenRegion(0);
+  assert.deepEqual(region, { x: 0, y: 0, width: 72, height: 144, port: 1, area: 'legacy' });
+});
+
+test('derives physical size from the configured pitch', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2, pitchMm: 6.94, orientation: 'portrait' });
+  const screen = await device.getScreen();
+  assert.equal(screen.widthMm, 499.7);
+  assert.equal(screen.heightMm, 999.4);
+  assert.equal(screen.orientation, 'portrait');
+});
+
+test('reads the ambient light sensor', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  const light = await device.getLightSensor();
+  assert.equal(light.valid, true);
+  assert.equal(light.lux, 35);
+  assert.equal(light.raw, 0x8023);
 });
 
 test('unknown pattern is rejected', async () => {

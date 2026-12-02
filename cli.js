@@ -4,25 +4,35 @@
 const { NovastarDevice } = require('./src');
 
 const USAGE = `
-nova — control a NovaStar MCTRL sending card over USB
+nova — control a NovaStar MCTRL sending card over USB or Ethernet
 
 Usage:
-  nova status   [--json] [--port /dev/ttyUSB0] [--baud 115200] [--ports 2]
-  nova info     [--json] ...
-  nova size     [--json] ...
-  nova brightness [0-100]        get, or set percent
-  nova brightness --raw 0-255    get, or set raw value
-  nova pattern <name>            normal|red|green|blue|white|horizontal|vertical|slash|grayscale
+  nova status   [--json] [connection options]
+  nova info     [--json]
+  nova screen   [--json]          size, offset, physical size
+  nova region   [portIndex]       pixel region of one output port
+  nova light    [--no-trigger]    ambient light sensor (lux)
+  nova brightness [0-100]         get, or set percent
+  nova brightness --raw 0-255     get, or set raw value
+  nova pattern <name>             normal|red|green|blue|white|horizontal|vertical|slash|grayscale
   nova blackout <on|off>
   nova freeze   <on|off>
   nova scan     [--ports N]
 
-Options:
-  --port <path>   serial device (default: auto-detect CP210x 10c4:ea60)
-  --baud <n>      force baud rate
-  --ports <n>     number of output ports (default 2)
-  --json          machine-readable output
-  --timeout <ms>  request timeout (default 800)
+Connection:
+  --port <path>        serial device (default: auto-detect CP210x 10c4:ea60)
+  --baud <n>           force baud rate
+  --host <ip>          use TCP instead of serial (port 5200 by default)
+  --tcp-port <n>       TCP port (default 5200)
+  --ports <n>          number of output ports (default 2)
+
+Display metadata (not stored on the card):
+  --pitch <mm>         pixel pitch, e.g. 6.94
+  --orientation <o>    portrait | landscape
+
+Other:
+  --json               machine-readable output
+  --timeout <ms>       request timeout (default 800)
 `;
 
 function parseArgs(argv) {
@@ -31,10 +41,10 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--json') args.json = true;
     else if (arg === '--raw') args.raw = true;
+    else if (arg === '--no-trigger') args.trigger = false;
     else if (arg === '--help' || arg === '-h') args.help = true;
     else if (arg.startsWith('--')) {
-      const key = arg.slice(2);
-      args[key] = argv[++i];
+      args[arg.slice(2)] = argv[++i];
     } else {
       args._.push(arg);
     }
@@ -43,23 +53,36 @@ function parseArgs(argv) {
 }
 
 const pct = (n) => `${n}%`;
+const num = (v) => (v === undefined ? undefined : Number(v));
 
 async function openDevice(args) {
   return NovastarDevice.open({
     path: args.port,
-    baudRate: args.baud ? Number(args.baud) : undefined,
-    ports: args.ports ? Number(args.ports) : 2,
-    timeout: args.timeout ? Number(args.timeout) : undefined,
+    host: args.host,
+    tcpPort: num(args['tcp-port']),
+    baudRate: num(args.baud),
+    ports: num(args.ports) ?? 2,
+    pitchMm: num(args.pitch) ?? null,
+    orientation: args.orientation || null,
+    timeout: num(args.timeout),
   });
 }
 
 function printStatus(status) {
-  const { controller, screen, brightness, ports } = status;
+  const { controller, screen, brightness, light, ports } = status;
+
   console.log('Controller');
   console.log(`  serial       ${controller.serial || '-'}`);
   console.log(`  model id     ${controller.modelId ?? '-'}`);
-  console.log(`  screen       ${screen.width ?? '?'} x ${screen.height ?? '?'} px`);
+  console.log(`  link         ${controller.transport || '-'}`);
+
+  const offset = screen.x == null ? '' : ` at +${screen.x}+${screen.y}`;
+  const physical = screen.widthMm ? `  (${screen.widthMm} x ${screen.heightMm} mm)` : '';
+  console.log(`  screen       ${screen.width ?? '?'} x ${screen.height ?? '?'} px${offset}${physical}`);
+
   console.log(`  brightness   ${brightness ? `${pct(brightness.percent)} (raw ${brightness.raw})` : '-'}`);
+  console.log(`  light        ${light && light.valid ? `${light.lux} lx` : 'no sensor'}`);
+
   console.log('Ports');
   if (!ports.length) console.log('  (none)');
   for (const p of ports) {
@@ -90,7 +113,7 @@ async function main() {
   try {
     switch (cmd) {
       case 'status': {
-        const status = await device.getStatus({ ports: args.ports ? Number(args.ports) : device.ports });
+        const status = await device.getStatus({ ports: device.ports });
         if (args.json) console.log(JSON.stringify(status, null, 2));
         else printStatus(status);
         break;
@@ -98,20 +121,40 @@ async function main() {
 
       case 'info': {
         const info = await device.getControllerInfo();
-        const out = { ...info, baudRate: device.info.baudRate };
+        const out = { ...info, baudRate: device.info.baudRate, transport: device.info.transport };
         if (args.json) console.log(JSON.stringify(out, null, 2));
         else {
           console.log(`serial    ${out.serial || '-'}`);
           console.log(`model id  ${out.modelId ?? '-'}`);
-          console.log(`baud      ${out.baudRate}`);
+          console.log(`link      ${out.transport}`);
+          if (out.baudRate) console.log(`baud      ${out.baudRate}`);
         }
         break;
       }
 
-      case 'size': {
-        const size = await device.getScreenSize();
-        if (args.json) console.log(JSON.stringify(size, null, 2));
-        else console.log(`${size.width} x ${size.height} px`);
+      case 'screen': {
+        const screen = await device.getScreen();
+        if (args.json) console.log(JSON.stringify(screen, null, 2));
+        else
+          console.log(
+            `${screen.width} x ${screen.height} px at +${screen.x ?? '?'}+${screen.y ?? '?'}` +
+              (screen.widthMm ? ` (${screen.widthMm} x ${screen.heightMm} mm)` : ''),
+          );
+        break;
+      }
+
+      case 'region': {
+        const port = args._[1] !== undefined ? Number(args._[1]) : 0;
+        const region = await device.getScreenRegion(port);
+        if (args.json) console.log(JSON.stringify(region, null, 2));
+        else console.log(`port ${region.port}: ${region.width}x${region.height} at +${region.x}+${region.y}`);
+        break;
+      }
+
+      case 'light': {
+        const light = await device.getLightSensor({ trigger: args.trigger !== false });
+        if (args.json) console.log(JSON.stringify(light, null, 2));
+        else console.log(light.valid ? `${light.lux} lx` : 'sensor not present');
         break;
       }
 
@@ -129,8 +172,8 @@ async function main() {
       case 'pattern': {
         const name = args._[1];
         if (!name) throw new Error(`missing pattern name\n${USAGE}`);
-        const result = await device.setTestPattern(name);
-        console.log(`pattern ${result.pattern} (${result.code})`);
+        const result = await device.setTestPattern(name, { allPorts: true });
+        console.log(`pattern ${result.pattern} (${result.code}) on ports ${result.ports.join(',')}`);
         break;
       }
 
@@ -143,15 +186,12 @@ async function main() {
       }
 
       case 'scan': {
-        const ports = args.ports ? Number(args.ports) : device.ports;
         const list = [];
-        for (let p = 0; p < ports; p++) list.push(await device.probePort(p));
+        for (let p = 0; p < device.ports; p++) list.push(await device.probePort(p));
         if (args.json) console.log(JSON.stringify(list, null, 2));
         else
           for (const p of list)
-            console.log(
-              `port ${p.port}: ${p.present ? `${p.width}x${p.height} px` : 'empty'}`,
-            );
+            console.log(`port ${p.port}: ${p.present ? `${p.width}x${p.height} px` : 'empty'}`);
         break;
       }
 

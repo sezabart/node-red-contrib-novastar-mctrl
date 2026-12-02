@@ -29,7 +29,20 @@ module.exports = function (RED) {
           text: `${bright} · ${size}`,
         });
 
-        node.send({ ...(msg || {}), topic: (msg && msg.topic) || 'novastar/status', payload: status });
+        const card = status.ports.find((p) => p.present) || {};
+        const metrics = {
+          brightness: status.brightness ? status.brightness.percent : null,
+          temperature: card.temperatureC ?? null,
+          voltage: card.voltageV ?? null,
+          lux: status.light && status.light.valid ? status.light.lux : null,
+        };
+
+        node.send({
+          ...(msg || {}),
+          topic: (msg && msg.topic) || 'novastar/status',
+          payload: status,
+          metrics,
+        });
       } catch (err) {
         node.status({ fill: 'red', shape: 'ring', text: err.message });
         node.error(err, msg);

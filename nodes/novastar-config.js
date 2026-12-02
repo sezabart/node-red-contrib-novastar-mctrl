@@ -13,9 +13,12 @@ module.exports = function (RED) {
     const node = this;
 
     node.path = String(config.path || 'auto').trim();
+    node.host = String(config.host || '').trim();
     node.baudRate = config.baudRate ? Number(config.baudRate) : undefined;
     node.ports = config.ports ? Number(config.ports) : 2;
     node.model = config.model || undefined;
+    node.pitchMm = config.pitchMm ? Number(config.pitchMm) : null;
+    node.orientation = config.orientation || null;
 
     node.device = null;
     node.opening = null;
@@ -25,9 +28,12 @@ module.exports = function (RED) {
       if (!node.opening) {
         node.opening = NovastarDevice.open({
           path: node.path && node.path !== 'auto' ? node.path : undefined,
+          host: node.host || undefined,
           baudRate: node.baudRate,
           ports: node.ports,
           model: node.model,
+          pitchMm: node.pitchMm,
+          orientation: node.orientation,
         })
           .then((device) => {
             node.device = device;

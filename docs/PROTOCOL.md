@@ -72,6 +72,12 @@ decode is inferred; `·` = from NovaStar's SDK address map, untested here.
 | Screen width | 0 | `0x02000024` | 2 | ✔ `72` px |
 | Screen height | 0 | `0x02000026` | 2 | ✔ `144` px |
 | Real width | 0 | `0x0200002c` | 2 | ✔ `72` |
+| Port width | 0 | `0x02000051` | 2 | ✔ `72` |
+| Port height | 0 | `0x02000053` | 2 | ✔ `144` |
+| Port offset X | 0 | `0x02000055` | 2 | ✔ `0` |
+| Port offset Y | 0 | `0x02000057` | 2 | ✔ `0` |
+| Light sensor | 0 | `0x0200000f` | 2 | ✔ `0x8005` → valid, 5 lx |
+| Light sensor trigger | 0 | `0x0200003f` | 1 | write `0x3c`, then read above |
 | Config block | 1 | `0x02000000` | 256 | ✔ card canvas at data[23..26] |
 | Brightness | 1 | `0x02000001` | 1 | ✔ read + write round-trip |
 | Test pattern | 1 | `0x02000101` | 1 | ✔ `1` normal, `2..9` patterns |
@@ -79,6 +85,51 @@ decode is inferred; `·` = from NovaStar's SDK address map, untested here.
 | Freeze | 1 | `0x02001002` | 1 | · `0x00` unfreeze, `0xFF` freeze |
 | Monitor block | 1 | `0x0a000000` | 82 | ~ temperature/voltage |
 | Power work state | 1 | `0x14000420` | 2 | ✔ `1` = powered |
+
+### Port geometry areas
+
+The per-port geometry (width / height / offsetX / offsetY, each u16 LE) lives in
+one of four address spaces depending on the port index and the card generation:
+
+| ports | base | stride | name |
+|---|---|---|---|
+| 0–3 | `0x02000051` | 9 | legacy (used by our MCTRL300) |
+| 4–7 | `0x020000b1` | 4 | new |
+| 8–15 | `0x02000131` | 8 | new16 |
+| 16+ | `0x02010241` | 9 | new32 |
+
+| offset | field |
+|---|---|
+| base + 0 | width (px) |
+| base + 2 | height (px) |
+| base + 4 | offset X (px) |
+| base + 6 | offset Y (px) |
+
+The legacy space returns the real values on the MCTRL300 (`72 / 144 / 0 / 0`);
+the `new` space returns `256 / 256` there, so a plausibility check picks the
+right one.
+
+**Pixel pitch is not stored anywhere on the card.** Nor is the physical size in
+mm. Both are NovaLCT project data; the library takes `pitchMm` from config and
+derives `widthMm = width * pitchMm`.
+
+### Ambient light sensor
+
+Two-step exchange on the sending card (device type 0):
+
+| step | direction | register | length | data |
+|---|---|---|---|---|
+| trigger | write | `0x0200003f` | 1 | `0x3c` |
+| read | read | `0x0200000f` | 2 | u16 LE |
+
+`bit 15` = sensor present/valid, low 15 bits = lux. Verified live:
+`0x8023` → 35 lx, `0x8005` → 5 lx.
+
+### TCP transport
+
+Controllers with Ethernet (MCTRL660, VX class) accept the **same frames** on
+TCP port 5200. No extra framing, no escaping. `TcpTransport` reuses the shared
+request/reply queue.
 
 ### Not supported on MCTRL300
 

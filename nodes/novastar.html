@@ -10,6 +10,10 @@
     <input type="text" id="node-config-input-path" placeholder="auto">
   </div>
   <div class="form-row">
+    <label for="node-config-input-host"><i class="fa fa-ethernet"></i> Host (TCP)</label>
+    <input type="text" id="node-config-input-host" placeholder="leave empty for USB">
+  </div>
+  <div class="form-row">
     <label for="node-config-input-baudRate"><i class="fa fa-tachometer"></i> Baud rate</label>
     <input type="text" id="node-config-input-baudRate" placeholder="auto (115200)">
   </div>
@@ -17,9 +21,23 @@
     <label for="node-config-input-ports"><i class="fa fa-th"></i> Output ports</label>
     <input type="number" id="node-config-input-ports" min="1" max="16">
   </div>
+  <div class="form-row">
+    <label for="node-config-input-pitchMm"><i class="fa fa-arrows-h"></i> Pixel pitch</label>
+    <input type="text" id="node-config-input-pitchMm" placeholder="6.94">
+    <span class="form-tips" style="margin-left:6px">mm (not stored on the card)</span>
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-orientation"><i class="fa fa-rotate-90"></i> Orientation</label>
+    <select id="node-config-input-orientation">
+      <option value="">unknown</option>
+      <option value="portrait">portrait</option>
+      <option value="landscape">landscape</option>
+    </select>
+  </div>
   <p class="form-tips">
     Serial port is auto-detected by the CP210x USB ID (10c4:ea60). Leave baud empty to try
-    115200 / 1048576 automatically. Close NovaLCT while using this.
+    115200 / 1048576 automatically. Set a host to use Ethernet (TCP 5200) instead.
+    Close NovaLCT while using this.
   </p>
 </script>
 
@@ -66,7 +84,9 @@
 </script>
 
 <script type="text/html" data-help-name="novastar-status">
-  <p>Reads the controller and receiving-card status and emits it as <code>msg.payload</code>.</p>
+  <p>Reads the controller and receiving-card status and emits it as <code>msg.payload</code>.
+     A flat <code>msg.metrics</code> object (brightness / temperature / voltage / lux) is added
+     for chart and gauge nodes.</p>
   <pre>{
   "ok": true,
   "controller": { "serial": "00312b0500000067", "modelId": 1 },
@@ -106,9 +126,12 @@
     category: 'config',
     defaults: {
       name: { value: '' },
-      path: { value: 'auto', required: true },
+      path: { value: 'auto' },
+      host: { value: '' },
       baudRate: { value: '' },
-      ports: { value: 2, validate: RED.validators.number() }
+      ports: { value: 2, validate: RED.validators.number() },
+      pitchMm: { value: '' },
+      orientation: { value: '' }
     },
     label: function () {
       return this.name || ('NovaStar ' + (this.path && this.path !== 'auto' ? this.path : 'auto'));

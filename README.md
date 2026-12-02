@@ -1,17 +1,19 @@
-# @novastar/novastar
+# node-red-contrib-novastar-mctrl
 
 Control NovaStar LED sending cards (**MCTRL300 / MCTRL600** family) over USB
-serial — a Node.js library, a CLI, and a set of Node-RED nodes.
+serial or Ethernet — a Node.js library, a CLI, and Node-RED nodes.
 
 Verified end-to-end on NovaStar MCTRL hardware. Verified end-to-end on a
-real **MCTRL300** driving a 1000×500 mm cabinet from a Banana Pi M5.
+real **MCTRL300** driving a 500×1000 mm portrait cabinet from a Banana Pi M5.
 
 ```
 Controller
   serial       00312b0500000067
   model id     1
-  screen       72 x 144 px
+  link         serial:///dev/ttyUSB0
+  screen       72 x 144 px at +0+0  (499.7 x 999.4 mm)
   brightness   30.2% (raw 77)
+  light        5 lx
 Ports
   port 1: 72x144 px  28.0 C  5.13 V
   port 2: no receiving card (ack 1)
@@ -21,61 +23,71 @@ Ports
 
 | | |
 |---|---|
-| Read brightness | ✔ live, from the first answering receiving card |
-| Set brightness | ✔ live, broadcast to all cards |
-| Screen size | ✔ live (controller registers + card config block) |
-| Port / card detection | ✔ live (handles empty ports correctly) |
-| Test patterns | ✔ write verified, register reads back |
-| Blackout / freeze | protocol implemented, per NovaStar docs |
-| Temperature / voltage | ⚠ decoded from the 82-byte monitor block, offsets inferred |
-| Frame-rate control | ✘ not supported by the MCTRL300 (registers return `0xffff`) |
+| Read / set brightness | ✔ live, broadcast write, per-card read |
+| Screen region | ✔ live: `x`, `y`, `width`, `height` in px (0,0 / 72×144) |
+| Physical size | ✔ derived from configured pixel pitch (pitch itself is **not** on the card) |
+| Port / card detection | ✔ live, handles empty ports correctly |
+| Ambient light sensor | ✔ live (`lux`), sensor in the bottom-right corner |
+| Temperature / voltage | ⚠ from the 82-byte monitor block, offsets inferred |
+| Test patterns | ✔ per port; register reads back |
+| Blackout / freeze | protocol implemented per NovaStar docs |
+| Ethernet (TCP 5200) | ✔ same framing, `--host <ip>` |
+| Frame-rate control | ✘ not supported by the MCTRL300 (`0xffff`) |
 
 ## Install
 
 ```bash
-npm install @novastar/novastar
-# or, from this repo
+npm install node-red-contrib-novastar-mctrl
+# or from a checkout
 npm install && node cli.js status
 ```
 
-Requirements: Node 18+, the CP210x driver (`cp210x` is in mainline Linux), and
-the user in the `dialout` group. Close NovaLCT — only one process can hold the
-serial port.
+Node 18+, CP210x driver (in mainline Linux), user in `dialout`. Close NovaLCT —
+only one process can hold the serial port.
 
 ## CLI
 
 ```bash
-node cli.js status                 # everything below, one shot
-node cli.js info                   # serial, model id, baud
-node cli.js size                   # configured canvas, px
-node cli.js brightness             # read  -> 30.2% (raw 77)
-node cli.js brightness 75          # set 75 %
-node cli.js brightness --raw 191   # set the hardware value
-node cli.js pattern red            # normal|red|green|blue|white|horizontal|...
-node cli.js blackout on            # off = normal display
+node cli.js status                       # everything, one shot
+node cli.js screen --pitch 6.94          # size, offset, physical size
+node cli.js region 0                     # pixel region of port 1
+node cli.js light                        # ambient light sensor (lux)
+node cli.js brightness                   # read  -> 30.2% (raw 77)
+node cli.js brightness 75                # set 75 %
+node cli.js brightness --raw 191
+node cli.js pattern red                  # normal|red|green|blue|white|horizontal|...
+node cli.js blackout on
 node cli.js freeze on
 node cli.js scan --ports 2
 
-# common options
---port /dev/ttyUSB0   --baud 115200   --ports 2   --json   --timeout 800
+# connection / metadata
+--port /dev/ttyUSB0   --baud 115200   --host 192.168.2.50   --ports 2
+--pitch 6.94          --orientation portrait
+--json                --timeout 800
 ```
 
-The serial port is auto-detected by USB ID (`10c4:ea60`); baud is probed
+Serial port auto-detected by USB ID (`10c4:ea60`); baud probed
 (115200 → 1048576 → 1000000 → 921600).
 
 ## Library
 
 ```js
-const { NovastarDevice } = require('@novastar/novastar');
+const { NovastarDevice } = require('node-red-contrib-novastar-mctrl');
 
-const device = await NovastarDevice.open();        // auto-detect port + baud
+const device = await NovastarDevice.open({
+  pitchMm: 6.94,          // from the NovaLCT project — not readable from the card
+  orientation: 'portrait',
+  // host: '192.168.2.50', // Ethernet instead of USB
+});
 
-console.log(await device.getStatus());
+const status = await device.getStatus();
 // {
 //   ok: true,
-//   controller: { modelId: 1, serial: '00312b0500000067' },
-//   screen: { width: 72, height: 144 },
-//   brightness: { raw: 77, percent: 30.2, port: 1 },
+//   controller: { modelId: 1, serial: '00312b0500000067', transport: 'serial:///dev/ttyUSB0' },
+//   screen: { x: 0, y: 0, width: 72, height: 144,
+//             pitchMm: 6.94, widthMm: 499.7, heightMm: 999.4, orientation: 'portrait' },
+//   brightness: { raw: 77, percent: 30.2, port: 1, index: 0 },
+//   light: { valid: true, lux: 5, raw: 0x8005 },
 //   ports: [
 //     { port: 1, present: true, width: 72, height: 144,
 //       temperatureC: 28, voltageV: 5.13, powerOk: true },
@@ -84,69 +96,80 @@ console.log(await device.getStatus());
 //   errors: []
 // }
 
-await device.setBrightness(75);        // percent
-await device.setBrightness({ raw: 191 });
-await device.setTestPattern('red');    // or { allPorts: true }
+await device.getScreenRegion(0);   // { x: 0, y: 0, width: 72, height: 144, port: 1, area: 'legacy' }
+await device.getLightSensor();     // { valid: true, lux: 5, raw: 0x8005 }
+
+await device.setBrightness(75);
+await device.setTestPattern('red', { allPorts: true });
 await device.blackout(true);
 await device.freeze(false);
-
-await device.getBrightness();          // { raw, percent, port, index }
-await device.getScreenSize();          // { width, height }
-await device.probePort(0);             // { present, width, height, ack }
-await device.getCardTelemetry(0);      // { temperatureC, voltageV, powerOk }
-
-await device.close();
 ```
 
-Everything is promise-based and serialised: one request on the wire at a time,
-with per-request timeouts and retries. Failures inside `getStatus()` are
-collected in `errors[]` instead of rejecting.
+Everything is promise-based and serialised (one request on the wire at a time,
+with timeouts and retries). Failures inside `getStatus()` land in `errors[]`
+instead of rejecting the call — that is the object to forward to the supervisor.
+
+### Where the pixels are
+
+`getScreenRegion(port)` is the important one for content placement: it returns
+the offset of the real LEDs inside the video frame plus their size. For this
+cabinet that is `+0+0`, `72×144 px`. Draw there, not at 0,0 of a 1080p frame
+unless they happen to match.
+
+Pixel pitch is **not** in any readable register; the card only knows pixels.
+Pitch, orientation and the mm dimensions therefore come from configuration
+(`pitchMm`, `orientation`) and are echoed in `status.screen`.
 
 ## Node-RED
 
-The package registers four nodes:
-
 | node | purpose |
 |---|---|
-| `novastar-config` | shared serial connection (one per controller) |
-| `novastar-status` | emits the status object; optional poll interval |
+| `novastar-config` | shared connection (serial **or** TCP), pitch/orientation |
+| `novastar-status` | emits `msg.payload` (full status) and `msg.metrics` (flat) |
 | `novastar-brightness` | set (`0-100`, `{raw}`) or read (`msg.topic = "get"`) |
 | `novastar-display` | test patterns, blackout, freeze |
 
-They appear under the **novastar** category. Install into Node-RED with:
+`msg.metrics` is designed for charts/gauges:
 
-```bash
-cd ~/.node-red
-npm install /path/to/this/repo        # local checkout during development
+```js
+{ brightness: 30.2, temperature: 28, voltage: 5.13, lux: 5 }
 ```
 
-or publish as `node-red-contrib-novastar-mctrl` for the flow library.
+A dashboard example with a live chart, slider and gauge is in
+[examples/flow-led-wall.json](examples/flow-led-wall.json) (see
+[examples/README.md](examples/README.md)).
 
-Example flow: `inject (10s) → novastar-status → debug`, and
-`inject (75) → novastar-brightness`.
+## the supervisor integration
+
+The library deliberately does not talk to the supervisor. The intended contract is:
+
+1. NovaLCT configures the wall (size, position, brightness, pitch).
+2. The BPi comes online, calls `getStatus()` once.
+3. It publishes that object as-is over MQTT or TCP.
+4. It keeps polling (5–30 s) and republishes; `msg.metrics` is there for the
+   dashboard graphs.
+
+The status object is stable and self-describing; see the field list above.
 
 ## Protocol notes
 
-The full frame format, addressing rules, register map and the "what the
-MCTRL300 does *not* support" list are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Frame format, addressing rules, register map and the "what the MCTRL300 does
+*not* support" list: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-Two things worth knowing up front:
+Two sharp edges:
 
-- **Reads cannot be broadcast.** Broadcast addressing (`port 0xFF`,
-  index `0xFFFF`) works for writes only; a broadcast read returns `ack=5`.
+- **Reads cannot be broadcast.** Broadcast (`port 0xFF`, index `0xFFFF`) works
+  for writes only; a broadcast read returns `ack=5`.
 - **Test patterns are per output port**, with a broadcast card index. Sending
-  them to `port 0xFF` is acked but does nothing on an MCTRL300.
+  them to `port 0xFF` is acked but does nothing on a 300.
 
 ## Limitations / roadmap
 
-- Temperature and voltage come from the 82-byte monitor block. The values look
-  right (25 → 28 °C as the cabinet warmed; 5.13 V) but the field offsets should
-  be cross-checked against NovaLCT before anyone alarms on them.
-- One controller per process; no multi-card bus support yet.
-- No Ethernet transport yet (TCP 5200) — the register layer is transport
-  agnostic, so this is a small addition for VX/MCTRL660-class controllers.
-- Model name is not reported by the MCTRL300 (`model id = 1`), so `model` is a
-  configuration hint rather than something we detect.
+- Temperature/voltage offsets are inferred (values look right; not cross-checked
+  against NovaLCT).
+- One controller per instance; MCTRL600 (1 Mbaud, 6 ports) not tested yet.
+- Ethernet transport is implemented but not yet exercised on hardware.
+- Model name is not reported by the MCTRL300 (`model id = 1`); `model` is a hint.
 
 ## License
 

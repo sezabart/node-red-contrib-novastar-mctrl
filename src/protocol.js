@@ -64,6 +64,16 @@ const Registers = Object.freeze({
   SCREEN_HEIGHT: 0x02000026, // verified: 144
   SCREEN_REAL_WIDTH: 0x0200002c, // verified: 72
 
+  // per-output-port region inside the sender canvas (x/y offset in px)
+  PORT_WIDTH: 0x02000051, // verified: 72
+  PORT_HEIGHT: 0x02000053, // verified: 144
+  PORT_OFFSET_X: 0x02000055, // verified: 0
+  PORT_OFFSET_Y: 0x02000057, // verified: 0
+
+  // ambient light sensor on the sending card
+  LIGHT_SENSOR: 0x0200000f, // verified: 0x8023 -> valid, 35 lx
+  LIGHT_SENSOR_TRIGGER: 0x0200003f, // write 0x3c to trigger a sample
+
   // --- receiving card (deviceType 1) ------------------------------------
   CONFIG_BLOCK: 0x02000000, // verified: 256-byte card config block
   BRIGHTNESS: 0x02000001, // verified: 1 byte, 0..255 (255 = 100%)
