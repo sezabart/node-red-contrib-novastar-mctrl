@@ -11,7 +11,7 @@ Controller
   serial       00312b0500000067
   model id     1
   link         serial:///dev/ttyUSB0
-  screen       72 x 144 px at +0+0  (499.7 x 999.4 mm)
+  screen       72 x 144 px at +0+0
   brightness   30.2% (raw 77)
   light        5 lx
 Ports
@@ -84,8 +84,7 @@ const status = await device.getStatus();
 // {
 //   ok: true,
 //   controller: { modelId: 1, serial: '00312b0500000067', transport: 'serial:///dev/ttyUSB0' },
-//   screen: { x: 0, y: 0, width: 72, height: 144,
-//             pitchMm: 6.94, widthMm: 499.7, heightMm: 999.4, orientation: 'portrait' },
+//   screen: { x: 0, y: 0, width: 72, height: 144 },   // measured, pixels only
 //   brightness: { raw: 77, percent: 30.2, port: 1, index: 0 },
 //   light: { valid: true, lux: 5, raw: 0x8005 },
 //   ports: [
@@ -108,6 +107,22 @@ await device.freeze(false);
 Everything is promise-based and serialised (one request on the wire at a time,
 with timeouts and retries). Failures inside `getStatus()` land in `errors[]`
 instead of rejecting the call — that is the object to forward to the supervisor.
+
+### Configuration vs. status
+
+`getStatus()` contains only what the card actually reports. Pixel pitch, panel
+orientation and anything in millimetres are **settings**, not measurements —
+the card has no concept of them — so they never appear in the status object:
+
+```js
+const device = await NovastarDevice.open({ pitchMm: 6.94, orientation: 'portrait' });
+
+device.config;                     // { model, ports, pitchMm: 6.94, orientation: 'portrait' }
+await device.getPhysicalSize();    // { widthMm: 499.7, heightMm: 999.4, pitchMm: 6.94, source: 'derived' }
+```
+
+`getPhysicalSize()` is explicit about being derived, and it throws rather than
+pretending when no pitch is configured.
 
 ### Where the pixels are
 

@@ -176,12 +176,41 @@ test('reads the pixel region of an output port', async () => {
   assert.deepEqual(region, { x: 0, y: 0, width: 72, height: 144, port: 1, area: 'legacy' });
 });
 
-test('derives physical size from the configured pitch', async () => {
-  const device = new NovastarDevice(fakeMctrl300(), { ports: 2, pitchMm: 6.94, orientation: 'portrait' });
+test('pitch is configuration, not status', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), {
+    ports: 2,
+    pitchMm: 6.94,
+    orientation: 'portrait',
+  });
+
   const screen = await device.getScreen();
-  assert.equal(screen.widthMm, 499.7);
-  assert.equal(screen.heightMm, 999.4);
-  assert.equal(screen.orientation, 'portrait');
+  assert.deepEqual(screen, { x: 0, y: 0, width: 72, height: 144 });
+
+  const status = await device.getStatus();
+  assert.deepEqual(status.screen, { x: 0, y: 0, width: 72, height: 144 });
+  for (const key of ['pitchMm', 'widthMm', 'heightMm', 'orientation']) {
+    assert.equal(key in status.screen, false, `${key} must not leak into status`);
+  }
+
+  assert.deepEqual(device.config, {
+    model: 'unknown',
+    ports: 2,
+    pitchMm: 6.94,
+    orientation: 'portrait',
+  });
+
+  const physical = await device.getPhysicalSize();
+  assert.deepEqual(physical, {
+    widthMm: 499.7,
+    heightMm: 999.4,
+    pitchMm: 6.94,
+    source: 'derived',
+  });
+});
+
+test('getPhysicalSize refuses to invent a pitch', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  await assert.rejects(() => device.getPhysicalSize(), /pitch is not configured/);
 });
 
 test('reads the ambient light sensor', async () => {

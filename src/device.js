@@ -267,7 +267,10 @@ class NovastarDevice {
     return { x, y, width, height, port: port + 1, area: area.name };
   }
 
-  /** Screen region + physical size derived from the configured pixel pitch. */
+  /**
+   * Measured screen region only: `{ x, y, width, height }` in pixels.
+   * Physical units are deliberately absent — the card cannot report them.
+   */
   async getScreen(port = 0) {
     let region = null;
     try {
@@ -277,20 +280,41 @@ class NovastarDevice {
     }
 
     const size = region || (await this.getScreenSize());
-    const screen = {
+    return {
       x: region ? region.x : null,
       y: region ? region.y : null,
       width: size.width,
       height: size.height,
     };
+  }
 
-    if (this.pitchMm) {
-      screen.pitchMm = this.pitchMm;
-      screen.widthMm = Math.round(screen.width * this.pitchMm * 10) / 10;
-      screen.heightMm = Math.round(screen.height * this.pitchMm * 10) / 10;
+  /**
+   * Settings the card knows nothing about. These are ours, not status.
+   */
+  get config() {
+    return {
+      model: this.model,
+      ports: this.ports,
+      pitchMm: this.pitchMm,
+      orientation: this.orientation,
+    };
+  }
+
+  /**
+   * Physical size, calculated from measured pixels × configured pitch.
+   * Explicitly derived, and not part of getStatus().
+   */
+  async getPhysicalSize(port = 0) {
+    if (!this.pitchMm) {
+      throw new NovastarError('pixel pitch is not configured (pitchMm)');
     }
-    if (this.orientation) screen.orientation = this.orientation;
-    return screen;
+    const screen = await this.getScreen(port);
+    return {
+      widthMm: Math.round(screen.width * this.pitchMm * 10) / 10,
+      heightMm: Math.round(screen.height * this.pitchMm * 10) / 10,
+      pitchMm: this.pitchMm,
+      source: 'derived',
+    };
   }
 
   /**

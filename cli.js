@@ -77,8 +77,7 @@ function printStatus(status) {
   console.log(`  link         ${controller.transport || '-'}`);
 
   const offset = screen.x == null ? '' : ` at +${screen.x}+${screen.y}`;
-  const physical = screen.widthMm ? `  (${screen.widthMm} x ${screen.heightMm} mm)` : '';
-  console.log(`  screen       ${screen.width ?? '?'} x ${screen.height ?? '?'} px${offset}${physical}`);
+  console.log(`  screen       ${screen.width ?? '?'} x ${screen.height ?? '?'} px${offset}`);
 
   console.log(`  brightness   ${brightness ? `${pct(brightness.percent)} (raw ${brightness.raw})` : '-'}`);
   console.log(`  light        ${light && light.valid ? `${light.lux} lx` : 'no sensor'}`);
@@ -134,12 +133,18 @@ async function main() {
 
       case 'screen': {
         const screen = await device.getScreen();
-        if (args.json) console.log(JSON.stringify(screen, null, 2));
-        else
-          console.log(
-            `${screen.width} x ${screen.height} px at +${screen.x ?? '?'}+${screen.y ?? '?'}` +
-              (screen.widthMm ? ` (${screen.widthMm} x ${screen.heightMm} mm)` : ''),
-          );
+        const out = { ...screen };
+        // physical size exists only if a pitch was configured; it is derived
+        if (args.pitch) out.physical = await device.getPhysicalSize();
+
+        if (args.json) console.log(JSON.stringify(out, null, 2));
+        else {
+          let line = `${screen.width} x ${screen.height} px at +${screen.x ?? '?'}+${screen.y ?? '?'}`;
+          if (out.physical) {
+            line += `  [derived: ${out.physical.widthMm} x ${out.physical.heightMm} mm at ${out.physical.pitchMm} mm pitch]`;
+          }
+          console.log(line);
+        }
         break;
       }
 

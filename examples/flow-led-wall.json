@@ -72,7 +72,7 @@
     "type": "function",
     "z": "ns_flow",
     "name": "format text",
-    "func": "const s = msg.payload || {};\nconst c = s.controller || {};\nconst sc = s.screen || {};\nconst p = (s.ports || []).find((x) => x.present) || {};\nconst lines = [\n  `serial ${c.serial || '?'}  ${c.transport || ''}`,\n  `screen ${sc.width}x${sc.height} px at +${sc.x},${sc.y}` + (sc.widthMm ? `  (${sc.widthMm}x${sc.heightMm} mm)` : ''),\n  `brightness ${s.brightness ? s.brightness.percent + '%' : '?'}`,\n  `card ${p.present ? p.width + 'x' + p.height + ' px' : 'none'}` +\n    (p.present && p.temperatureC != null ? `  ${p.temperatureC.toFixed(1)} C / ${p.voltageV.toFixed(2)} V` : ''),\n  s.light && s.light.valid ? `light ${s.light.lux} lx` : 'light n/a',\n];\nmsg.payload = lines.join('\\n');\nreturn msg;",
+    "func": "const s = msg.payload || {};\nconst c = s.controller || {};\nconst sc = s.screen || {};\nconst p = (s.ports || []).find((x) => x.present) || {};\nconst lines = [\n  `serial ${c.serial || '?'}  ${c.transport || ''}`,\n  `screen ${sc.width}x${sc.height} px at +${sc.x},${sc.y}`,\n  `brightness ${s.brightness ? s.brightness.percent + '%' : '?'}`,\n  `card ${p.present ? p.width + 'x' + p.height + ' px' : 'none'}` +\n    (p.present && p.temperatureC != null ? `  ${p.temperatureC.toFixed(1)} C / ${p.voltageV.toFixed(2)} V` : ''),\n  s.light && s.light.valid ? `light ${s.light.lux} lx` : 'light n/a',\n];\nmsg.payload = lines.join('\\n');\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,

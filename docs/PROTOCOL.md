@@ -110,8 +110,10 @@ the `new` space returns `256 / 256` there, so a plausibility check picks the
 right one.
 
 **Pixel pitch is not stored anywhere on the card.** Nor is the physical size in
-mm. Both are NovaLCT project data; the library takes `pitchMm` from config and
-derives `widthMm = width * pitchMm`.
+mm. Both are NovaLCT project data, so they are configuration only
+(`device.config.pitchMm`) and are never emitted by `getStatus()`. Physical size
+is available on demand via `getPhysicalSize()`, which returns
+`source: 'derived'` so nobody mistakes it for a measurement.
 
 ### Ambient light sensor
 
