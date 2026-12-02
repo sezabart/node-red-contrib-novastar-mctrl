@@ -10,6 +10,7 @@
     "src",
     "nodes",
     "examples",
+    "tools",
     "cli.js",
     "README.md",
     "docs"

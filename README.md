@@ -151,6 +151,33 @@ The library deliberately does not talk to the supervisor. The intended contract 
 
 The status object is stable and self-describing; see the field list above.
 
+## Developing the light feedback loop
+
+The ambient sensor sits in front of the panel, so whatever is on the wall is
+the input to the loop. To put a known brightness up without going through
+the supervisor:
+
+```bash
+node cli.js brightness 100      # panel at full output
+node tools/fbfill.js white      # solid white frame straight to /dev/fb0
+node cli.js light               # -> 944 lx
+```
+
+Measured on the test cabinet (72×144 px, 6.94 mm) at 100 % brightness:
+
+| frame | lux |
+|---|---|
+| black | 6 |
+| grey (#808080) | 161 |
+| white | 944 |
+| white @ 30 % brightness | 284 |
+| white @ 5 % brightness | 49 |
+
+`tools/fbfill.js` takes `white`, `black`, `grey`, `red`, `green`, `blue` or
+`#rrggbb`, and `--loop <ms>` to keep repainting. It needs write access to
+`/dev/fb0` (group `video`) and only works while nothing else owns the
+framebuffer — stop the video service first.
+
 ## Protocol notes
 
 Frame format, addressing rules, register map and the "what the MCTRL300 does
