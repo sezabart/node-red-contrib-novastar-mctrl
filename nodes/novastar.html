@@ -1,0 +1,173 @@
+<!-- NovaStar MCTRL nodes -->
+
+<script type="text/html" data-template-name="novastar-config">
+  <div class="form-row">
+    <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-config-input-name" placeholder="NovaStar MCTRL300">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-path"><i class="fa fa-usb"></i> Serial port</label>
+    <input type="text" id="node-config-input-path" placeholder="auto">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-baudRate"><i class="fa fa-tachometer"></i> Baud rate</label>
+    <input type="text" id="node-config-input-baudRate" placeholder="auto (115200)">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-ports"><i class="fa fa-th"></i> Output ports</label>
+    <input type="number" id="node-config-input-ports" min="1" max="16">
+  </div>
+  <p class="form-tips">
+    Serial port is auto-detected by the CP210x USB ID (10c4:ea60). Leave baud empty to try
+    115200 / 1048576 automatically. Close NovaLCT while using this.
+  </p>
+</script>
+
+<script type="text/html" data-template-name="novastar-status">
+  <div class="form-row">
+    <label for="node-input-device"><i class="fa fa-plug"></i> Device</label>
+    <input type="text" id="node-input-device">
+  </div>
+  <div class="form-row">
+    <label for="node-input-interval"><i class="fa fa-clock-o"></i> Poll interval</label>
+    <input type="number" id="node-input-interval" min="0" placeholder="0">
+    <span class="form-tips" style="margin-left:6px">seconds (0 = only on input)</span>
+  </div>
+</script>
+
+<script type="text/html" data-template-name="novastar-brightness">
+  <div class="form-row">
+    <label for="node-input-device"><i class="fa fa-plug"></i> Device</label>
+    <input type="text" id="node-input-device">
+  </div>
+  <div class="form-row">
+    <label for="node-input-mode"><i class="fa fa-adjust"></i> Mode</label>
+    <select id="node-input-mode">
+      <option value="set">Set brightness</option>
+      <option value="get">Read brightness</option>
+      <option value="auto">Auto (msg.topic = "get")</option>
+    </select>
+  </div>
+</script>
+
+<script type="text/html" data-template-name="novastar-display">
+  <div class="form-row">
+    <label for="node-input-device"><i class="fa fa-plug"></i> Device</label>
+    <input type="text" id="node-input-device">
+  </div>
+</script>
+
+<!-- help -->
+
+<script type="text/html" data-help-name="novastar-config">
+  <p>Connection to one NovaStar sending card (MCTRL300/600 family) over the USB serial port.</p>
+  <p>Uses the CP210x bridge at 115200 8N1 (other rates are probed automatically). Only one
+     process can hold the port — stop NovaLCT while Node-RED is using it.</p>
+</script>
+
+<script type="text/html" data-help-name="novastar-status">
+  <p>Reads the controller and receiving-card status and emits it as <code>msg.payload</code>.</p>
+  <pre>{
+  "ok": true,
+  "controller": { "serial": "00312b0500000067", "modelId": 1 },
+  "screen": { "width": 72, "height": 144 },
+  "brightness": { "raw": 77, "percent": 30.2 },
+  "ports": [
+    { "port": 1, "present": true, "width": 72, "height": 144,
+      "temperatureC": 25, "voltageV": 5.13, "powerOk": true },
+    { "port": 2, "present": false }
+  ],
+  "errors": []
+}</pre>
+</script>
+
+<script type="text/html" data-help-name="novastar-brightness">
+  <p>Sets the global brightness of all receiving cards.</p>
+  <p><code>msg.payload</code> accepts <code>0-100</code> (percent), <code>"75"</code>,
+     <code>{ percent: 75 }</code> or <code>{ raw: 191 }</code>.</p>
+  <p>In <em>Auto</em> mode, <code>msg.topic === "get"</code> triggers a read instead of a write.</p>
+</script>
+
+<script type="text/html" data-help-name="novastar-display">
+  <p>Display control of the wall.</p>
+  <ul>
+    <li><code>normal</code>, <code>red</code>, <code>green</code>, <code>blue</code>,
+        <code>white</code>, <code>horizontal</code>, <code>vertical</code>,
+        <code>slash</code>, <code>grayscale</code></li>
+    <li><code>blackout</code> / <code>blackout off</code></li>
+    <li><code>freeze</code> / <code>unfreeze</code></li>
+  </ul>
+</script>
+
+<!-- registration -->
+
+<script type="text/javascript">
+  RED.nodes.registerType('novastar-config', {
+    category: 'config',
+    defaults: {
+      name: { value: '' },
+      path: { value: 'auto', required: true },
+      baudRate: { value: '' },
+      ports: { value: 2, validate: RED.validators.number() }
+    },
+    label: function () {
+      return this.name || ('NovaStar ' + (this.path && this.path !== 'auto' ? this.path : 'auto'));
+    }
+  });
+
+  RED.nodes.registerType('novastar-status', {
+    category: 'novastar',
+    color: '#2b6cb0',
+    defaults: {
+      name: { value: '' },
+      device: { type: 'novastar-config', required: true },
+      interval: { value: 0, validate: RED.validators.number() }
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-tv',
+    label: function () {
+      return this.name || 'nova status';
+    },
+    labelStyle: function () {
+      return this.name ? 'node_label_italic' : '';
+    }
+  });
+
+  RED.nodes.registerType('novastar-brightness', {
+    category: 'novastar',
+    color: '#2b6cb0',
+    defaults: {
+      name: { value: '' },
+      device: { type: 'novastar-config', required: true },
+      mode: { value: 'set' }
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-sun-o',
+    label: function () {
+      return this.name || 'nova brightness';
+    },
+    labelStyle: function () {
+      return this.name ? 'node_label_italic' : '';
+    }
+  });
+
+  RED.nodes.registerType('novastar-display', {
+    category: 'novastar',
+    color: '#2b6cb0',
+    defaults: {
+      name: { value: '' },
+      device: { type: 'novastar-config', required: true }
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-th',
+    label: function () {
+      return this.name || 'nova display';
+    },
+    labelStyle: function () {
+      return this.name ? 'node_label_italic' : '';
+    }
+  });
+</script>

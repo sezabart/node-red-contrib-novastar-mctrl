@@ -1,0 +1,45 @@
+{
+  "name": "@novastar/novastar",
+  "version": "0.1.0",
+  "description": "Control NovaStar MCTRL sending cards (MCTRL300/600) over USB serial — Node.js library, CLI and Node-RED nodes",
+  "main": "src/index.js",
+  "bin": {
+    "nova": "cli.js"
+  },
+  "files": [
+    "src",
+    "nodes",
+    "cli.js",
+    "README.md",
+    "docs"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "nova": "node cli.js"
+  },
+  "keywords": [
+    "novastar",
+    "mctrl",
+    "mctrl300",
+    "mctrl600",
+    "led",
+    "novastar",
+    "node-red"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "serialport": "^13.0.0"
+  },
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "novastar-config": "nodes/novastar-config.js",
+      "novastar-status": "nodes/novastar-status.js",
+      "novastar-brightness": "nodes/novastar-brightness.js",
+      "novastar-display": "nodes/novastar-display.js"
+    }
+  }
+}

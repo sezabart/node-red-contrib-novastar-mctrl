@@ -1,0 +1,171 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { NovastarDevice } = require('../src/device');
+const { MemoryTransport } = require('../src/transport/memory');
+const { decodeFrame, Registers, DeviceType } = require('../src/protocol');
+
+// 256-byte receiving-card config block captured from the real cabinet.
+const CONFIG_BLOCK = Buffer.from(
+  '1c4dffffffff3f0032002448a306010b0610325400020248009000180060006000002003010f11800000140003000081006460000e03a86119050c1205040810000000000000000c0c0c0c0c0c0000800003000010325400000000e4ffffff05ff010000000000ffff20e520e50060e5ffffffffffffffff00000000000000000002000c1824303c0000ffff7ae52de52de539ef0001ff05ff0000ff00000000000000005b075b075b075b070e00ffffffff0200050005060708090a0b000102030405161718191a1b1011121314150c0d0e0f1c1d1e1f0001ff0003000006ffffffffffffffff60000770018001800400aaffffffffffffff020000ff00',
+  'hex',
+);
+
+function fakeMctrl300() {
+  return new MemoryTransport((req) => {
+    const sender = req.deviceType === DeviceType.SenderCard;
+    const isWrite = req.data !== null && req.data !== undefined;
+
+    // broadcasts are writes only: ack them immediately
+    if (isWrite) return { ack: 0, data: Buffer.alloc(0) };
+
+    if (sender && req.address === Registers.CONTROLLER_MODEL_ID) return { data: Buffer.from([0x01, 0x00]) };
+    if (sender && req.address === Registers.CONTROLLER_SERIAL)
+      return { data: Buffer.from('00312b0500000067', 'hex') };
+    if (sender && req.address === Registers.SCREEN_WIDTH) return { data: Buffer.from([0x48, 0x00]) };
+    if (sender && req.address === Registers.SCREEN_HEIGHT) return { data: Buffer.from([0x90, 0x00]) };
+
+    if (!sender && req.address === Registers.BRIGHTNESS) {
+      if (req.port !== 0) return { ack: 1, data: Buffer.alloc(0) };
+      return { data: Buffer.from([0x4d]) };
+    }
+
+    if (!sender && req.address === Registers.CONFIG_BLOCK) {
+      // port 1 has no chain on this card: ack 1
+      if (req.port !== 0) return { ack: 1, data: Buffer.alloc(0) };
+      return { data: CONFIG_BLOCK };
+    }
+
+    if (!sender && req.address === Registers.MONITOR_BLOCK) {
+      const block = Buffer.alloc(82);
+      block[0] = 0x80;
+      block[1] = 0x32; // 50 -> 25.0 C
+      block[2] = 0x00;
+      block[3] = 0xab; // 171 -> 5.13 V
+      return { data: block };
+    }
+
+    if (!sender && req.address === Registers.POWER_WORK_STATE) return { data: Buffer.from([0x01, 0x00]) };
+
+    // writes (and anything else) ack with no payload
+    return { ack: 0, data: Buffer.alloc(0) };
+  });
+}
+
+function lastFrame(transport) {
+  return decodeFrame(transport.sent[transport.sent.length - 1]).frame;
+}
+
+test('reads controller info', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  const info = await device.getControllerInfo();
+  assert.equal(info.modelId, 1);
+  assert.equal(info.serial, '00312b0500000067');
+});
+
+test('reads configured screen size', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  assert.deepEqual(await device.getScreenSize(), { width: 72, height: 144 });
+});
+
+test('detects a card on port 1 and an empty port 2', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  const p0 = await device.probePort(0);
+  assert.equal(p0.present, true);
+  assert.equal(p0.width, 72);
+  assert.equal(p0.height, 144);
+
+  const p1 = await device.probePort(1);
+  assert.equal(p1.present, false);
+  assert.equal(p1.ack, 1);
+});
+
+test('reads brightness from the first answering card', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  const b = await device.getBrightness();
+  assert.equal(b.raw, 0x4d);
+  assert.equal(b.percent, 30.2);
+  assert.equal(b.port, 1);
+});
+
+test('setBrightness(50) broadcasts raw 128', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  const result = await device.setBrightness(50);
+  assert.equal(result.raw, 128);
+
+  const frame = lastFrame(transport);
+  assert.equal(frame.address, Registers.BRIGHTNESS);
+  assert.equal(frame.port, 0xff);
+  assert.equal(frame.index, 0xffff);
+  assert.equal(frame.io, 1);
+  assert.deepEqual([...frame.data], [128]);
+});
+
+test('setBrightness({raw:200}) sends the raw value', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  const result = await device.setBrightness({ raw: 200 });
+  assert.equal(result.raw, 200);
+  assert.deepEqual([...lastFrame(transport).data], [200]);
+});
+
+test('test pattern writes the right code', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  const result = await device.setTestPattern('red');
+  assert.equal(result.code, 2);
+  assert.deepEqual(result.ports, [1]);
+  const frame = lastFrame(transport);
+  assert.equal(frame.address, Registers.TEST_PATTERN);
+  assert.equal(frame.port, 0);
+  assert.equal(frame.index, 0xffff);
+  assert.deepEqual([...frame.data], [2]);
+});
+
+test('test pattern can target every port', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  const result = await device.setTestPattern('white', { allPorts: true });
+  assert.deepEqual(result.ports, [1, 2]);
+  const sent = transport.sent.slice(-2).map((f) => decodeFrame(f).frame);
+  assert.deepEqual(sent.map((f) => f.port), [0, 1]);
+  assert.deepEqual(sent.map((f) => [...f.data]), [[5], [5]]);
+});
+
+test('blackout / freeze write the documented registers', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  await device.blackout(true);
+  assert.equal(lastFrame(transport).address, Registers.DISPLAY_MODE);
+  assert.deepEqual([...lastFrame(transport).data], [0xff]);
+
+  await device.freeze(false);
+  assert.equal(lastFrame(transport).address, Registers.FREEZE);
+  assert.deepEqual([...lastFrame(transport).data], [0x00]);
+});
+
+test('getStatus aggregates everything and decodes telemetry', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  const status = await device.getStatus();
+  assert.equal(status.ok, true);
+  assert.deepEqual(status.screen, { width: 72, height: 144 });
+  assert.equal(status.brightness.raw, 77);
+  assert.equal(status.ports.length, 2);
+
+  const card = status.ports[0];
+  assert.equal(card.present, true);
+  assert.equal(card.temperatureC, 25);
+  assert.equal(card.voltageV, 5.13);
+  assert.equal(card.powerOk, true);
+
+  assert.equal(status.ports[1].present, false);
+});
+
+test('unknown pattern is rejected', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  await assert.rejects(() => device.setTestPattern('disco'), /unknown pattern/);
+});
