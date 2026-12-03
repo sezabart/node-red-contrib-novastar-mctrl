@@ -133,6 +133,28 @@ Controllers with Ethernet (MCTRL660, VX class) accept the **same frames** on
 TCP port 5200. No extra framing, no escaping. `TcpTransport` reuses the shared
 request/reply queue.
 
+### Identity and health registers
+
+| Register | Dev | Addr | Len | Meaning |
+|---|---|---|---|---|
+| MCU program info | 0 | `0x04000000` | 256 | ✔ ASCII `2022.12.12 MCTRL300 V4.7.10.0.STD` |
+| FPGA program info | 0 | `0x04100000` | 256 | ✔ ASCII `2020.09.07 MCTRL300 V4.7.8.0` |
+| Cards in port | 0 | `0x03100000 + port*32` | 2 | ✔ u16; over-reports `1` on an empty port |
+| Cabinet ID | 1 | `0x03000680` | 67 | ✔ opaque block, partly ASCII |
+| Point table size | 1 | `0x0200001d` | 2 | ✔ `96` (correction table capacity, not a defect count) |
+| Auto-brightness | 0 | `0x0a000000` | 1 | ✔ `0` off; write `125` = on, `255` = off |
+| Colour gains | 1 | `0x020001e3` | 4 | ✔ `f0 f0 f0 00` (R, G, B, pad) |
+| Scan mode | 1 | `0x0200000d` | 1 | ✔ `1` = static, `N` = 1/N |
+
+The firmware blocks are the only way to identify the model: `ControllerModelId`
+(`0x00000002`) just returns `1`.
+
+Auto-brightness (`0x0A000000`) is the "curve inside the MCTRL" that this card
+actually offers: with it enabled the sender adjusts global brightness from its
+ambient sensor without any host involvement. There is **no** lux→brightness
+curve table exposed, and the gamma tables (`0x0E300000`, `0x0E000000`) return
+no reply at all.
+
 ### Not supported on MCTRL300
 
 These all return `0xff` / `0xffff` (NovaStar's "no such register"):
@@ -140,7 +162,8 @@ These all return `0xff` / `0xffff` (NovaStar's "no such register"):
 `0x02000008` field-rate mode, `0x02000009` set field rate,
 `0x0200001c` / `0x0200001e` DVI field rate,
 `0x0c00004a` / `0x0c00004c` DVI resolution,
-`0x0c00004e` / `0x0c00004f` DVI rows/cols.
+`0x0c00004e` / `0x0c00004f` DVI rows/cols,
+`0x0e300000` gamma table, `0x0e000000` 12-bit gamma.
 
 **There is no frame-rate control** on this card. It is a sink: whatever the
 source outputs (e.g. 1080p60 from a Pi) is what it receives.

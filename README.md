@@ -24,14 +24,20 @@ Ports
 | | |
 |---|---|
 | Read / set brightness | ✔ live, broadcast write, per-card read |
+| Model + firmware | ✔ live: `MCTRL300`, MCU `4.7.10.0.STD` (2022.12.12), FPGA `4.7.8.0` (2020.09.07) |
 | Screen region | ✔ live: `x`, `y`, `width`, `height` in px (0,0 / 72×144) |
 | Physical size | ✔ derived from configured pixel pitch (pitch itself is **not** on the card) |
 | Port / card detection | ✔ live, handles empty ports correctly |
+| Card count / cabinet ID | ✔ live (count register over-reports on some empty ports) |
 | Ambient light sensor | ✔ live (`lux`), sensor in the bottom-right corner |
+| Hardware auto-brightness | ✔ toggle (`125`/`255`): the sender drives brightness from its own sensor |
+| Per-channel gains | ✔ live R/G/B, default `240,240,240` |
 | Temperature / voltage | ⚠ from the 82-byte monitor block, offsets inferred |
 | Test patterns | ✔ per port; register reads back |
 | Blackout / freeze | protocol implemented per NovaStar docs |
 | Ethernet (TCP 5200) | ✔ same framing, `--host <ip>` |
+| Dead-pixel count | ✘ no detection scan on MCTRL300 — only the correction-table size (96 points) |
+| Gamma table | ✘ `0x0E300000` / `0x0E000000` return no reply on this card |
 | Frame-rate control | ✘ not supported by the MCTRL300 (`0xffff`) |
 
 ## Install
@@ -48,7 +54,11 @@ only one process can hold the serial port.
 ## CLI
 
 ```bash
-node cli.js status                       # everything, one shot
+node cli.js status                       # everything, one shot (health snapshot)
+node cli.js versions                     # model + MCU/FPGA firmware
+node cli.js autobright [on|off]           # hardware auto-brightness
+node cli.js gains [r g b]                 # per-channel gain
+node cli.js card [port]                   # scan mode / colour config
 node cli.js screen --pitch 6.94          # size, offset, physical size
 node cli.js region 0                     # pixel region of port 1
 node cli.js light                        # ambient light sensor (lux)
@@ -97,6 +107,17 @@ const status = await device.getStatus();
 
 await device.getScreenRegion(0);   // { x: 0, y: 0, width: 72, height: 144, port: 1, area: 'legacy' }
 await device.getLightSensor();     // { valid: true, lux: 5, raw: 0x8005 }
+
+// identity / health
+await device.getVersionInfo();     // { model: 'MCTRL300', mcu: {...}, fpga: {...} }
+await device.getCardConfig(0);     // { scanMode: 1, scanLabel: '1/1 (static)', ... }
+await device.getCardCount(0);      // 1
+await device.getCabinetId(0);      // { hex, text }
+await device.getPointTable(0);     // { size: 96, liveDetection: false }
+await device.getColorGains();      // { red: 240, green: 240, blue: 240 }
+await device.getAutoBrightness();  // { raw: 0, enabled: false }
+await device.setAutoBrightness(true);    // let the card drive brightness from its sensor
+await device.setColorGains({ red: 240, green: 240, blue: 240 });
 
 await device.setBrightness(75);
 await device.setTestPattern('red', { allPorts: true });

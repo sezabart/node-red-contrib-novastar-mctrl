@@ -13,6 +13,9 @@ Usage:
   nova region   [portIndex]       pixel region of one output port
   nova card     [portIndex]       receiving-card scan mode / colour config
   nova scanmode [1-64]            get/set receiving-card scan mode
+  nova versions                   model + MCU/FPGA firmware
+  nova autobright [on|off]        hardware auto-brightness
+  nova gains [r g b]              per-channel gain (default 240 240 240)
   nova light    [--no-trigger]    ambient light sensor (lux)
   nova brightness [0-100]         get, or set percent
   nova brightness --raw 0-255     get, or set raw value
@@ -74,8 +77,11 @@ function printStatus(status) {
   const { controller, screen, brightness, light, ports } = status;
 
   console.log('Controller');
+  console.log(`  model        ${controller.model || '-'}`);
   console.log(`  serial       ${controller.serial || '-'}`);
   console.log(`  model id     ${controller.modelId ?? '-'}`);
+  if (controller.mcu) console.log(`  mcu          ${controller.mcu.version} (${controller.mcu.date})`);
+  if (controller.fpga) console.log(`  fpga         ${controller.fpga.version} (${controller.fpga.date})`);
   console.log(`  link         ${controller.transport || '-'}`);
 
   const offset = screen.x == null ? '' : ` at +${screen.x}+${screen.y}`;
@@ -83,6 +89,9 @@ function printStatus(status) {
 
   console.log(`  brightness   ${brightness ? `${pct(brightness.percent)} (raw ${brightness.raw})` : '-'}`);
   console.log(`  light        ${light && light.valid ? `${light.lux} lx` : 'no sensor'}`);
+  if (status.autoBrightness) {
+    console.log(`  auto bright  ${status.autoBrightness.enabled ? 'on' : 'off'}`);
+  }
 
   console.log('Ports');
   if (!ports.length) console.log('  (none)');
@@ -93,7 +102,9 @@ function printStatus(status) {
     }
     const t = p.temperatureC == null ? '' : `  ${p.temperatureC.toFixed(1)} C`;
     const v = p.voltageV == null ? '' : `  ${p.voltageV.toFixed(2)} V`;
-    console.log(`  port ${p.port}: ${p.width}x${p.height} px${t}${v}`);
+    const scan = p.scanLabel ? `  scan ${p.scanLabel}` : '';
+    const count = p.count != null ? `  cards ${p.count}` : '';
+    console.log(`  port ${p.port}: ${p.width}x${p.height} px${t}${v}${scan}${count}`);
   }
   if (status.errors.length) {
     console.log('Warnings');
@@ -113,7 +124,8 @@ async function main() {
   const device = await openDevice(args);
   try {
     switch (cmd) {
-      case 'status': {
+      case 'status':
+      case 'health': {
         const status = await device.getStatus({ ports: device.ports });
         if (args.json) console.log(JSON.stringify(status, null, 2));
         else printStatus(status);
@@ -169,6 +181,37 @@ async function main() {
           console.log(`  colour supp  0x${(card.colorSupport ?? 0).toString(16)}`);
           console.log(`  config       ${(card.configBlock || '').slice(0, 64)}...`);
         }
+        break;
+      }
+
+      case 'versions': {
+        const v = await device.getVersionInfo();
+        if (args.json) console.log(JSON.stringify(v, null, 2));
+        else {
+          console.log(`model  ${v.model || '?'}`);
+          if (v.mcu) console.log(`mcu    ${v.mcu.version} (${v.mcu.date})`);
+          if (v.fpga) console.log(`fpga   ${v.fpga.version} (${v.fpga.date})`);
+        }
+        break;
+      }
+
+      case 'autobright': {
+        const value = args._[1];
+        const result =
+          value === undefined
+            ? await device.getAutoBrightness()
+            : await device.setAutoBrightness(String(value).toLowerCase() !== 'off');
+        console.log(JSON.stringify(result));
+        break;
+      }
+
+      case 'gains': {
+        const [r, g, b] = args._.slice(1);
+        const result =
+          r === undefined
+            ? await device.getColorGains()
+            : await device.setColorGains({ red: Number(r), green: Number(g), blue: Number(b) });
+        console.log(JSON.stringify(result));
         break;
       }
 

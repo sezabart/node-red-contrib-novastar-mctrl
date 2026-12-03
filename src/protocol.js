@@ -86,6 +86,17 @@ const Registers = Object.freeze({
   FREEZE: 0x02001002, // 0x00 unfreeze, 0xFF freeze (per Novastar doc)
   MONITOR_BLOCK: 0x0a000000, // verified: 82-byte telemetry block
   POWER_WORK_STATE: 0x14000420, // verified: 1 = powered
+
+  // --- identity / health (sender) ---------------------------------------
+  CARD_COUNT_BASE: 0x03100000, // + port*32, u16: cards configured on a port
+  MCU_PROGRAM_INFO: 0x04000000, // verified: ASCII "2022.12.12 MCTRL300 V4.7.10.0.ST"
+  FPGA_PROGRAM_INFO: 0x04100000, // verified: ASCII "2020.09.07 MCTRL300 V4.7.8.0"
+  CABINET_ID: 0x03000680, // verified read, 67 bytes (opaque)
+  AUTO_BRIGHTNESS: 0x0a000000, // 1 byte: 125 = HW auto-brightness on, 255 = off
+
+  // --- per-card tuning (receiving card) ---------------------------------
+  COLOR_GAINS: 0x020001e3, // verified: 4 bytes, R G B + pad, default f0 f0 f0 00
+  POINT_TABLE_SIZE: 0x0200001d, // verified: 96 on this card (dead-pixel table capacity)
 });
 
 /** Internal test patterns understood by the sending card (REG 0x02000101). */

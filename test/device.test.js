@@ -13,6 +13,12 @@ const CONFIG_BLOCK = Buffer.from(
   'hex',
 );
 
+const progInfo = (text) => {
+  const buf = Buffer.alloc(64);
+  Buffer.from(text, 'latin1').copy(buf, 8);
+  return buf;
+};
+
 function fakeMctrl300() {
   return new MemoryTransport((req) => {
     const sender = req.deviceType === DeviceType.SenderCard;
@@ -31,6 +37,24 @@ function fakeMctrl300() {
     if (sender && req.address === Registers.PORT_OFFSET_X) return { data: Buffer.from([0x00, 0x00]) };
     if (sender && req.address === Registers.PORT_OFFSET_Y) return { data: Buffer.from([0x00, 0x00]) };
     if (sender && req.address === Registers.LIGHT_SENSOR) return { data: Buffer.from([0x23, 0x80]) };
+    if (sender && req.address === Registers.MCU_PROGRAM_INFO) {
+      return { data: progInfo('2022.12.12 MCTRL300 V4.7.10.0.ST') };
+    }
+    if (sender && req.address === Registers.FPGA_PROGRAM_INFO) {
+      return { data: progInfo('2020.09.07 MCTRL300 V4.7.8.0') };
+    }
+    if (sender && req.address === Registers.AUTO_BRIGHTNESS) return { data: Buffer.from([0x00]) };
+    if (
+      sender &&
+      req.address >= Registers.CARD_COUNT_BASE &&
+      req.address < Registers.CARD_COUNT_BASE + 64
+    ) {
+      return { data: Buffer.from([0x01, 0x00]) };
+    }
+    if (!sender && req.address === Registers.COLOR_GAINS) {
+      return { data: Buffer.from([0xf0, 0xf0, 0xf0, 0x00]) };
+    }
+    if (!sender && req.address === Registers.POINT_TABLE_SIZE) return { data: Buffer.from([0x60, 0x00]) };
     if (!sender && req.address === Registers.SCAN_MODE) return { data: Buffer.from([0x06]) };
     if (!sender && req.address === Registers.COLOR_INFO) return { data: Buffer.from([0xff]) };
     if (!sender && req.address === Registers.COLOR_SUPPORT_INFO) return { data: Buffer.from([0x33]) };
@@ -214,6 +238,60 @@ test('pitch is configuration, not status', async () => {
 test('getPhysicalSize refuses to invent a pitch', async () => {
   const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
   await assert.rejects(() => device.getPhysicalSize(), /pitch is not configured/);
+});
+
+test('reads model and firmware versions', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  const v = await device.getVersionInfo();
+  assert.equal(v.model, 'MCTRL300');
+  assert.equal(v.mcu.date, '2022.12.12');
+  assert.equal(v.mcu.version, '4.7.10.0.ST');
+  assert.equal(v.fpga.date, '2020.09.07');
+  assert.equal(v.fpga.version, '4.7.8.0');
+});
+
+test('status carries model and firmware', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  const status = await device.getStatus();
+  assert.equal(status.controller.model, 'MCTRL300');
+  assert.equal(status.controller.mcu.version, '4.7.10.0.ST');
+  assert.equal(status.controller.fpga.version, '4.7.8.0');
+});
+
+test('reads card count, gains, point table and auto-brightness', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  assert.equal(await device.getCardCount(0), 1);
+  const gains = await device.getColorGains();
+  assert.deepEqual([gains.red, gains.green, gains.blue], [0xf0, 0xf0, 0xf0]);
+  const points = await device.getPointTable();
+  assert.equal(points.size, 96);
+  assert.equal(points.liveDetection, false);
+  assert.equal((await device.getAutoBrightness()).enabled, false);
+});
+
+test('setAutoBrightness writes 125 / 255', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  await device.setAutoBrightness(true);
+  assert.equal(lastFrame(transport).address, Registers.AUTO_BRIGHTNESS);
+  assert.deepEqual([...lastFrame(transport).data], [125]);
+  await device.setAutoBrightness(false);
+  assert.deepEqual([...lastFrame(transport).data], [255]);
+});
+
+test('setColorGains writes rrggbb + pad', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  await device.setColorGains({ red: 200, green: 180, blue: 240 });
+  assert.deepEqual([...lastFrame(transport).data], [200, 180, 240, 0]);
+});
+
+test('health includes auto-brightness and per-port scan/count', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  const health = await device.getHealth();
+  assert.equal(health.autoBrightness.enabled, false);
+  assert.equal(health.ports[0].scanLabel, '1/6');
+  assert.equal(health.ports[0].count, 1);
 });
 
 test('reads card scan mode and colour config', async () => {

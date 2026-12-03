@@ -216,7 +216,12 @@ class NovastarDevice {
   // -------------------------------------------------------------------- reads
 
   async getControllerInfo() {
-    const out = { model: this.model, modelId: null, serial: null };
+    const out = {
+      model: this.model,
+      modelId: null,
+      serial: null,
+      transport: this.info.transport,
+    };
 
     try {
       const id = await this.read(Registers.CONTROLLER_MODEL_ID, 2, { deviceType: DeviceType.SenderCard });
@@ -232,8 +237,107 @@ class NovastarDevice {
       /* ignore */
     }
 
+    try {
+      const versions = await this.getVersionInfo();
+      if (versions.model) out.model = versions.model;
+      if (versions.mcu) out.mcu = { date: versions.mcu.date, version: versions.mcu.version };
+      if (versions.fpga) out.fpga = { date: versions.fpga.date, version: versions.fpga.version };
+    } catch {
+      /* version blocks are optional */
+    }
+
     this.info = { ...this.info, ...out };
     return out;
+  }
+
+  /**
+   * Model + firmware from the MCU/FPGA program info blocks. Cached: these
+   * never change at runtime, so status polling should not re-read them.
+   */
+  async getVersionInfo() {
+    if (this._versions) return this._versions;
+
+    const parse = (buf) => {
+      const text = [...buf]
+        .map((c) => (c >= 32 && c < 127 ? String.fromCharCode(c) : '\n'))
+        .join('')
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join(' ');
+      const m = text.match(/(\d{4}\.\d{2}\.\d{2})\s+([A-Za-z0-9_+.-]+)\s+V?([0-9][0-9A-Za-z.]*)/);
+      return m ? { date: m[1], model: m[2], version: m[3], text } : { text };
+    };
+
+    const out = {};
+    try {
+      out.mcu = parse(await this.read(Registers.MCU_PROGRAM_INFO, 128, { deviceType: DeviceType.SenderCard }));
+    } catch (err) {
+      out.mcuError = err.message;
+    }
+    try {
+      out.fpga = parse(await this.read(Registers.FPGA_PROGRAM_INFO, 128, { deviceType: DeviceType.SenderCard }));
+    } catch (err) {
+      out.fpgaError = err.message;
+    }
+    out.model = (out.mcu && out.mcu.model) || (out.fpga && out.fpga.model) || null;
+
+    this._versions = out;
+    return out;
+  }
+
+  /** Number of cards the sender has configured on a port (u16). */
+  async getCardCount(port = 0) {
+    const data = await this.read(Registers.CARD_COUNT_BASE + port * 32, 2, {
+      deviceType: DeviceType.SenderCard,
+    });
+    return data.readUInt16LE(0);
+  }
+
+  /** Cabinet identity block, hex (opaque, mostly a serial for asset tracking). */
+  async getCabinetId(port = 0, index = 0) {
+    const data = await this.read(Registers.CABINET_ID, 67, { port, index });
+    return { hex: data.toString('hex'), text: data.toString('latin1').replace(/[^ -~]/g, '.').slice(0, 32) };
+  }
+
+  /**
+   * Dead-pixel / point-detection table size. This is the capacity of the
+   * correction table, not a live defect count — the MCTRL300 has no scan.
+   */
+  async getPointTable(port = 0, index = 0) {
+    const data = await this.read(Registers.POINT_TABLE_SIZE, 2, { port, index });
+    return { size: data.readUInt16LE(0), liveDetection: false };
+  }
+
+  /** Hardware auto-brightness: the sender drives brightness from its sensor. */
+  async getAutoBrightness() {
+    const data = await this.read(Registers.AUTO_BRIGHTNESS, 1, { deviceType: DeviceType.SenderCard });
+    return { raw: data[0], enabled: data[0] === 125 };
+  }
+
+  async setAutoBrightness(enabled) {
+    await this.write(Registers.AUTO_BRIGHTNESS, [enabled ? 125 : 255], {
+      deviceType: DeviceType.SenderCard,
+    });
+    return { enabled: Boolean(enabled) };
+  }
+
+  /** Per-channel gain (what NovaLCT writes after a brightness change). */
+  async getColorGains(port = 0, index = 0) {
+    const data = await this.read(Registers.COLOR_GAINS, 4, { port, index });
+    return { red: data[0], green: data[1], blue: data[2], pad: data[3], raw: data.toString('hex') };
+  }
+
+  async setColorGains({ red, green, blue }, { port = 0, index = 0 } = {}) {
+    const bytes = [red, green, blue, 0].map((v) => Math.max(0, Math.min(255, Math.round(Number(v)))));
+    await this.write(Registers.COLOR_GAINS, bytes, { port, index });
+    return { red: bytes[0], green: bytes[1], blue: bytes[2] };
+  }
+
+  /** Cheap single-byte scan-mode read (see getCardConfig for the rest). */
+  async getCardScanMode(port = 0, index = 0) {
+    const [value] = await this.read(Registers.SCAN_MODE, 1, { port, index });
+    return { scanMode: value, scanLabel: value === 1 ? '1/1 (static)' : `1/${value}` };
   }
 
   async getScreenSize() {
@@ -552,6 +656,7 @@ class NovastarDevice {
     status.screen = (await attempt('screen', () => this.getScreen())) || {};
     status.brightness = await attempt('brightness', () => this.getBrightness());
     status.light = await attempt('light', () => this.getLightSensor());
+    status.autoBrightness = await attempt('autoBrightness', () => this.getAutoBrightness());
 
     for (let p = 0; p < ports; p++) {
       const card = await attempt(`port${p + 1}`, () => this.probePort(p));
@@ -563,12 +668,25 @@ class NovastarDevice {
           card.voltageV = telemetry.voltageV;
           card.powerOk = telemetry.powerOk;
         }
+
+        const scan = await attempt(`scan${p + 1}`, () => this.getCardScanMode(p));
+        if (scan) {
+          card.scanMode = scan.scanMode;
+          card.scanLabel = scan.scanLabel;
+        }
+
+        card.count = await attempt(`count${p + 1}`, () => this.getCardCount(p));
       }
       status.ports.push(card);
     }
 
     status.ok = status.errors.length === 0;
     return status;
+  }
+
+  /** Alias of getStatus(): the boot-time health snapshot. */
+  async getHealth(options) {
+    return this.getStatus(options);
   }
 
   async close() {
