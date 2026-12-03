@@ -56,10 +56,15 @@ http://<node-red>:1880/dashboard/led-wall
 - The line chart and gauge are fed from `msg.metrics.lux` (the ambient
   sensor), not from the card's brightness setting.
 - The scatter is fed by `ns_xy`, which turns each status poll into
-  `{ x: brightness.percent, y: lux }`. Because the sensor reads ambient light
-  rather than the panel, healthy points sit on a stable curve; a drifting or
-  flat cluster means the sensor or the brightness response is no longer
-  tracking. That is the hook for a future alert.
+  `{ x: brightness.percent, y: lux }`. `x` is the brightness **read back from
+  the card** (`0x02000001`), not the slider value.
+- Points are split into two series: `manual` (auto-brightness off) and
+  `auto-bright` (the card was in control when the point was taken).
+- On an MCTRL300 that register is the only brightness value: with auto-bright
+  on at constant light, setting 10/50/100 % reads back 26/128/255, i.e. the
+  card applies the set-point and exposes no separate "post-auto" number. If a
+  future card does compute one internally, it will show up in this same
+  register and the plot follows automatically.
 - The auto-brightness switch is fed back from `status.autoBrightness`
   (`ns_absync`), so it always shows the card's actual state.
 - The status node emits the full object on `msg.payload`; the DB/log side can
