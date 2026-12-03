@@ -371,6 +371,20 @@ class NovastarDevice {
   }
 
   /**
+   * Set the receiving card's scan mode (1 = static, N = 1/N scan).
+   * This writes the live parameter; NovaLCT still has to save it to flash if
+   * it should survive a power cycle.
+   */
+  async setScanMode(value, { port = 0, index = 0 } = {}) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 64) {
+      throw new TypeError(`invalid scan mode: ${value}`);
+    }
+    await this.write(Registers.SCAN_MODE, [n], { port, index });
+    return { scanMode: n, scanLabel: n === 1 ? '1/1 (static)' : `1/${n}` };
+  }
+
+  /**
    * Probe one output port: read the receiving card config block at index 0.
    * A port with no chain answers with ack != 0 (the MCTRL300 does exactly this).
    */

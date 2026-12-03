@@ -13,7 +13,10 @@
     "path": "/dashboard",
     "appIcon": "",
     "includeClientData": true,
-    "acceptsClientConfig": ["ui-notification", "ui-control"],
+    "acceptsClientConfig": [
+      "ui-notification",
+      "ui-control"
+    ],
     "showPathInSidebar": false,
     "navigationStyle": "default",
     "titleBarStyle": "default"
@@ -47,10 +50,26 @@
     "layout": "grid",
     "theme": "ns_theme",
     "breakpoints": [
-      { "name": "Default", "px": 0, "cols": 3 },
-      { "name": "Tablet", "px": 576, "cols": 6 },
-      { "name": "Small Desktop", "px": 768, "cols": 9 },
-      { "name": "Desktop", "px": 1024, "cols": 12 }
+      {
+        "name": "Default",
+        "px": 0,
+        "cols": 3
+      },
+      {
+        "name": "Tablet",
+        "px": 576,
+        "cols": 6
+      },
+      {
+        "name": "Small Desktop",
+        "px": 768,
+        "cols": 9
+      },
+      {
+        "name": "Desktop",
+        "px": 1024,
+        "cols": 12
+      }
     ],
     "tabs": [],
     "untabbedGroups": "tabs",
@@ -107,7 +126,11 @@
     "type": "inject",
     "z": "ns_flow",
     "name": "poll 5s",
-    "props": [{ "p": "payload" }],
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
     "repeat": "5",
     "crontab": "",
     "once": true,
@@ -117,7 +140,11 @@
     "payloadType": "date",
     "x": 130,
     "y": 100,
-    "wires": [["ns_status"]]
+    "wires": [
+      [
+        "ns_status"
+      ]
+    ]
   },
   {
     "id": "ns_status",
@@ -128,7 +155,12 @@
     "interval": "0",
     "x": 310,
     "y": 100,
-    "wires": [["ns_fmt", "ns_metrics"]]
+    "wires": [
+      [
+        "ns_fmt",
+        "ns_metrics"
+      ]
+    ]
   },
   {
     "id": "ns_fmt",
@@ -144,14 +176,18 @@
     "libs": [],
     "x": 500,
     "y": 60,
-    "wires": [["ns_text"]]
+    "wires": [
+      [
+        "ns_text"
+      ]
+    ]
   },
   {
     "id": "ns_metrics",
     "type": "function",
     "z": "ns_flow",
-    "name": "split metrics",
-    "func": "const m = msg.metrics || {};\nconst out = [];\nif (m.brightness != null) out.push({ topic: 'brightness %', payload: m.brightness });\nif (m.temperature != null) out.push({ topic: 'temperature C', payload: m.temperature });\nif (m.lux != null) out.push({ topic: 'light lx', payload: m.lux });\nreturn out;",
+    "name": "lux",
+    "func": "const v = msg.metrics && msg.metrics.lux != null ? msg.metrics.lux : null;\nif (v == null) return null;\nreturn { topic: \"lux\", payload: v };",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -160,7 +196,12 @@
     "libs": [],
     "x": 500,
     "y": 140,
-    "wires": [["ns_chart"]]
+    "wires": [
+      [
+        "ns_chart",
+        "ns_gauge"
+      ]
+    ]
   },
   {
     "id": "ns_text",
@@ -193,9 +234,9 @@
     "group": "ns_grp_status",
     "order": 2,
     "width": 6,
-    "height": 7,
+    "height": 6,
     "name": "",
-    "label": "live metrics",
+    "label": "light sensor (lux)",
     "chartType": "line",
     "category": "topic",
     "categoryType": "msg",
@@ -221,16 +262,28 @@
     "removeOlder": 1,
     "removeOlderUnit": "3600",
     "removeOlderPoints": "",
-    "colors": ["#0095FF", "#FF0000", "#FF7F0E", "#2CA02C", "#A347E1"],
-    "textColor": ["#666666"],
+    "colors": [
+      "#0095FF",
+      "#FF0000",
+      "#FF7F0E",
+      "#2CA02C",
+      "#A347E1"
+    ],
+    "textColor": [
+      "#666666"
+    ],
     "textColorDefault": true,
-    "gridColor": ["#e5e5e5"],
+    "gridColor": [
+      "#e5e5e5"
+    ],
     "gridColorDefault": true,
     "className": "",
     "interpolation": "linear",
     "x": 680,
     "y": 140,
-    "wires": [[]]
+    "wires": [
+      []
+    ]
   },
   {
     "id": "ns_slider",
@@ -260,7 +313,11 @@
     "showTextField": false,
     "x": 140,
     "y": 260,
-    "wires": [["ns_bright_set"]]
+    "wires": [
+      [
+        "ns_bright_set"
+      ]
+    ]
   },
   {
     "id": "ns_bright_set",
@@ -271,68 +328,9 @@
     "mode": "set",
     "x": 350,
     "y": 260,
-    "wires": [[]]
-  },
-  {
-    "id": "ns_btn_read",
-    "type": "ui-button",
-    "z": "ns_flow",
-    "group": "ns_grp_ctrl",
-    "order": 2,
-    "width": 2,
-    "height": 1,
-    "name": "read",
-    "label": "read brightness",
-    "tooltip": "",
-    "color": "",
-    "bgcolor": "",
-    "className": "",
-    "icon": "",
-    "iconPosition": "left",
-    "payload": "get",
-    "payloadType": "str",
-    "topic": "get",
-    "topicType": "str",
-    "buttonColor": "",
-    "textColor": "",
-    "iconColor": "",
-    "enableClick": true,
-    "enablePointerdown": false,
-    "pointerdownPayload": "",
-    "pointerdownPayloadType": "str",
-    "enablePointerup": false,
-    "pointerupPayload": "",
-    "pointerupPayloadType": "str",
-    "x": 140,
-    "y": 320,
-    "wires": [["ns_bright_get"]]
-  },
-  {
-    "id": "ns_bright_get",
-    "type": "novastar-brightness",
-    "z": "ns_flow",
-    "name": "read brightness",
-    "device": "ns_cfg",
-    "mode": "auto",
-    "x": 350,
-    "y": 320,
-    "wires": [["ns_gauge_fn"]]
-  },
-  {
-    "id": "ns_gauge_fn",
-    "type": "function",
-    "z": "ns_flow",
-    "name": "percent",
-    "func": "msg.payload = msg.payload && msg.payload.percent != null ? msg.payload.percent : 0;\nreturn msg;",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 540,
-    "y": 320,
-    "wires": [["ns_gauge"]]
+    "wires": [
+      []
+    ]
   },
   {
     "id": "ns_gauge",
@@ -345,20 +343,29 @@
     "name": "",
     "gtype": "gauge-half",
     "gstyle": "needle",
-    "title": "brightness",
+    "title": "light",
     "alwaysShowTitle": false,
     "floatingTitlePosition": "top-left",
-    "units": "%",
+    "units": "lx",
     "icon": "",
     "prefix": "",
     "suffix": "",
     "segments": [
-      { "from": 0, "color": "#00b500" },
-      { "from": 60, "color": "#e6e600" },
-      { "from": 80, "color": "#ca3838" }
+      {
+        "from": 0,
+        "color": "#00b500"
+      },
+      {
+        "from": 1000,
+        "color": "#e6e600"
+      },
+      {
+        "from": 2000,
+        "color": "#ca3838"
+      }
     ],
     "min": 0,
-    "max": 100,
+    "max": 3000,
     "sizeThickness": 16,
     "className": "",
     "iconPrepend": "",
@@ -405,7 +412,11 @@
     "pointerupPayloadType": "str",
     "x": 140,
     "y": 380,
-    "wires": [["ns_display"]]
+    "wires": [
+      [
+        "ns_display"
+      ]
+    ]
   },
   {
     "id": "ns_btn_normal",
@@ -439,7 +450,11 @@
     "pointerupPayloadType": "str",
     "x": 140,
     "y": 420,
-    "wires": [["ns_display"]]
+    "wires": [
+      [
+        "ns_display"
+      ]
+    ]
   },
   {
     "id": "ns_display",
@@ -449,6 +464,8 @@
     "device": "ns_cfg",
     "x": 340,
     "y": 400,
-    "wires": [[]]
+    "wires": [
+      []
+    ]
   }
 ]

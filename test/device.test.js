@@ -226,6 +226,23 @@ test('reads card scan mode and colour config', async () => {
   assert.ok(cfg.configBlock.startsWith('1c4d'));
 });
 
+test('writes the scan mode', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  const result = await device.setScanMode(3);
+  assert.deepEqual(result, { scanMode: 3, scanLabel: '1/3' });
+  const frame = lastFrame(transport);
+  assert.equal(frame.address, Registers.SCAN_MODE);
+  assert.equal(frame.port, 0);
+  assert.equal(frame.index, 0);
+  assert.deepEqual([...frame.data], [3]);
+});
+
+test('rejects an invalid scan mode', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  await assert.rejects(() => device.setScanMode(0), /invalid scan mode/);
+});
+
 test('reads the ambient light sensor', async () => {
   const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
   const light = await device.getLightSensor();

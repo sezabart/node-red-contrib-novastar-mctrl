@@ -3,9 +3,9 @@
 `flow-led-wall.json` is a **FlowFuse Dashboard 2.0** flow with:
 
 - a status panel (serial, screen region, brightness, card temp/voltage, lux)
-- a live line chart of **brightness %, temperature °C and light lx**
+- a live line chart of the **ambient light sensor (lux)**
+- a lux gauge
 - a brightness slider (0–100 %)
-- a "read brightness" button + gauge
 - "test red" / "normal" buttons
 
 > The earlier version of this flow used the deprecated `node-red-dashboard`
@@ -46,8 +46,9 @@ http://<node-red>:1880/dashboard/led-wall
 
 ## Notes
 
-- The chart is fed from `msg.metrics` emitted by the status node — one message
-  per series, keyed by `msg.topic`. Add a series by adding a topic.
+- The chart and gauge are fed from `msg.metrics.lux` (the ambient sensor), not
+  from the card's brightness setting. Add another series by editing the `lux`
+  function node.
 - The status node emits the full object on `msg.payload`; the DB/log side can
   forward that straight to the supervisor over MQTT or TCP.
 - Brightness and test patterns are broadcast-ish: the slider affects the whole
