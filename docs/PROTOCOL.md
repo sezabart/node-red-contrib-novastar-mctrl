@@ -145,6 +145,11 @@ request/reply queue.
 | Auto-brightness | 0 | `0x0a000000` | 1 | ✔ `0` off; write `125` = on, `255` = off |
 | Colour gains | 1 | `0x020001e3` | 4 | ✔ `f0 f0 f0 00` (R, G, B, pad) |
 | Scan mode | 1 | `0x0200000d` | 1 | ✔ `1` = static, `N` = 1/N |
+| Preset | 0 | `0x0a000002` | 1 | ✔ read `1`; write 1..26 to recall |
+| Input status | 0 | `0x02000017` | 1 | ✔ `1` = DVI signal present |
+| Low delay | 0 | `0x02000074` | 1 | ✘ returns `0xff` |
+| Save parameters | 0 | `0x01000001` | 1 | ✘ no reply on MCTRL300 |
+| Working hours | 0 | `0x0a000020` | 32 | ✘ all zeros |
 
 The firmware blocks are the only way to identify the model: `ControllerModelId`
 (`0x00000002`) just returns `1`.
@@ -167,6 +172,9 @@ These all return `0xff` / `0xffff` (NovaStar's "no such register"):
 
 **There is no frame-rate control** on this card. It is a sink: whatever the
 source outputs (e.g. 1080p60 from a Pi) is what it receives.
+
+Frames carry at most 256 payload bytes, so `read()` splits longer reads into
+consecutive 256-byte requests (address + 256 each time) and concatenates them.
 
 ## Test patterns
 

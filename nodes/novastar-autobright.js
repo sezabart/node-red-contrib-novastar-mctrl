@@ -27,6 +27,21 @@ module.exports = function (RED) {
 
       try {
         const device = await cfg.open();
+
+        // Idempotent: a dashboard widget may replay its state on reconnect.
+        // Never write unless the card actually needs to change.
+        const current = await device.getAutoBrightness();
+        if (current.enabled === enabled) {
+          node.status({
+            fill: current.enabled ? 'green' : 'grey',
+            shape: 'dot',
+            text: current.enabled ? 'auto on' : 'auto off',
+          });
+          send({ ...msg, topic: 'novastar/autobright', payload: current });
+          done();
+          return;
+        }
+
         const result = await device.setAutoBrightness(enabled);
         node.status({
           fill: result.enabled ? 'green' : 'grey',

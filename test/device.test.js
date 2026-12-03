@@ -44,6 +44,8 @@ function fakeMctrl300() {
       return { data: progInfo('2020.09.07 MCTRL300 V4.7.8.0') };
     }
     if (sender && req.address === Registers.AUTO_BRIGHTNESS) return { data: Buffer.from([0x00]) };
+    if (sender && req.address === Registers.PRESET) return { data: Buffer.from([0x01]) };
+    if (sender && req.address === Registers.INPUT_STATUS) return { data: Buffer.from([0x01]) };
     if (
       sender &&
       req.address >= Registers.CARD_COUNT_BASE &&
@@ -319,6 +321,38 @@ test('writes the scan mode', async () => {
 test('rejects an invalid scan mode', async () => {
   const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
   await assert.rejects(() => device.setScanMode(0), /invalid scan mode/);
+});
+
+test('reads preset and input status', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  assert.deepEqual(await device.getPreset(), { preset: 1 });
+  assert.deepEqual(await device.getInputStatus(), { raw: 1, signal: true });
+});
+
+test('setPreset writes the preset byte', async () => {
+  const transport = fakeMctrl300();
+  const device = new NovastarDevice(transport, { ports: 2 });
+  await device.setPreset(3);
+  assert.equal(lastFrame(transport).address, Registers.PRESET);
+  assert.deepEqual([...lastFrame(transport).data], [3]);
+});
+
+test('rejects an invalid preset', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  await assert.rejects(() => device.setPreset(27), /invalid preset/);
+});
+
+test('chunks reads larger than 256 bytes', async () => {
+  const calls = [];
+  const transport = new MemoryTransport((req) => {
+    calls.push({ address: req.address, length: req.readLength });
+    return { data: Buffer.alloc(req.readLength, req.readLength & 0xff) };
+  });
+  const device = new NovastarDevice(transport, { ports: 2 });
+  const data = await device.read(0x1000, 300, { port: 0, index: 0 });
+  assert.equal(data.length, 300);
+  assert.deepEqual(calls.map((c) => c.length), [256, 44]);
+  assert.deepEqual(calls.map((c) => c.address), [0x1000, 0x1100]);
 });
 
 test('reads the ambient light sensor', async () => {

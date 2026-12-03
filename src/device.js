@@ -171,6 +171,17 @@ class NovastarDevice {
       index = 0,
       ...rest
     } = opts;
+
+    // The protocol carries at most 256 bytes per frame; larger reads are
+    // several consecutive requests (what the NovaStar SDK does too).
+    if (length > 256) {
+      const chunks = [];
+      for (let offset = 0; offset < length; offset += 256) {
+        const size = Math.min(256, length - offset);
+        chunks.push(await this.read(address + offset, size, opts));
+      }
+      return Buffer.concat(chunks);
+    }
     const frame = await this.request(
       { deviceType, port, rcvIndex: index, address, readLength: length, tag: `read ${hex(address)}` },
       rest,
@@ -332,6 +343,28 @@ class NovastarDevice {
     const bytes = [red, green, blue, 0].map((v) => Math.max(0, Math.min(255, Math.round(Number(v)))));
     await this.write(Registers.COLOR_GAINS, bytes, { port, index });
     return { red: bytes[0], green: bytes[1], blue: bytes[2] };
+  }
+
+  /** Currently recalled preset (1..26). */
+  async getPreset() {
+    const data = await this.read(Registers.PRESET, 1, { deviceType: DeviceType.SenderCard });
+    return { preset: data[0] };
+  }
+
+  /** Recall a preset. Changes the whole screen configuration — use with care. */
+  async setPreset(value) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 26) {
+      throw new TypeError(`invalid preset: ${value} (1..26)`);
+    }
+    await this.write(Registers.PRESET, [n], { deviceType: DeviceType.SenderCard });
+    return { preset: n };
+  }
+
+  /** Input signal status (DVI/HDMI present). */
+  async getInputStatus() {
+    const data = await this.read(Registers.INPUT_STATUS, 1, { deviceType: DeviceType.SenderCard });
+    return { raw: data[0], signal: data[0] !== 0 };
   }
 
   /** Cheap single-byte scan-mode read (see getCardConfig for the rest). */
@@ -657,6 +690,8 @@ class NovastarDevice {
     status.brightness = await attempt('brightness', () => this.getBrightness());
     status.light = await attempt('light', () => this.getLightSensor());
     status.autoBrightness = await attempt('autoBrightness', () => this.getAutoBrightness());
+    status.input = await attempt('input', () => this.getInputStatus());
+    status.preset = await attempt('preset', () => this.getPreset());
 
     for (let p = 0; p < ports; p++) {
       const card = await attempt(`port${p + 1}`, () => this.probePort(p));

@@ -93,6 +93,8 @@ const Registers = Object.freeze({
   FPGA_PROGRAM_INFO: 0x04100000, // verified: ASCII "2020.09.07 MCTRL300 V4.7.8.0"
   CABINET_ID: 0x03000680, // verified read, 67 bytes (opaque)
   AUTO_BRIGHTNESS: 0x0a000000, // 1 byte: 125 = HW auto-brightness on, 255 = off
+  PRESET: 0x0a000002, // verified read: 1 = current preset; write 1..26 to recall
+  INPUT_STATUS: 0x02000017, // verified read: 1 = DVI signal present
 
   // --- per-card tuning (receiving card) ---------------------------------
   COLOR_GAINS: 0x020001e3, // verified: 4 bytes, R G B + pad, default f0 f0 f0 00

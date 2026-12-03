@@ -31,6 +31,8 @@ Ports
 | Card count / cabinet ID | ✔ live (count register over-reports on some empty ports) |
 | Ambient light sensor | ✔ live (`lux`), sensor in the bottom-right corner |
 | Hardware auto-brightness | ✔ toggle (`125`/`255`): the sender drives brightness from its own sensor |
+| Screen presets | ✔ read current preset and recall 1–26 (`0x0A000002`) |
+| Input signal status | ✔ `0x02000017` → `1` = DVI signal present |
 | Per-channel gains | ✔ live R/G/B, default `240,240,240` |
 | Temperature / voltage | ⚠ from the 82-byte monitor block, offsets inferred |
 | Test patterns | ✔ per port; register reads back |
@@ -59,6 +61,8 @@ node cli.js versions                     # model + MCU/FPGA firmware
 node cli.js autobright [on|off]           # hardware auto-brightness
 node cli.js gains [r g b]                 # per-channel gain
 node cli.js card [port]                   # scan mode / colour config
+node cli.js preset [1-26]                 # read / recall a screen preset
+node cli.js input                         # DVI signal status
 node cli.js screen --pitch 6.94          # size, offset, physical size
 node cli.js region 0                     # pixel region of port 1
 node cli.js light                        # ambient light sensor (lux)

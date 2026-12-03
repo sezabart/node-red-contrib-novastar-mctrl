@@ -16,6 +16,8 @@ Usage:
   nova versions                   model + MCU/FPGA firmware
   nova autobright [on|off]        hardware auto-brightness
   nova gains [r g b]              per-channel gain (default 240 240 240)
+  nova preset [1-26]              get/recall a screen preset
+  nova input                      input signal status
   nova light    [--no-trigger]    ambient light sensor (lux)
   nova brightness [0-100]         get, or set percent
   nova brightness --raw 0-255     get, or set raw value
@@ -91,6 +93,12 @@ function printStatus(status) {
   console.log(`  light        ${light && light.valid ? `${light.lux} lx` : 'no sensor'}`);
   if (status.autoBrightness) {
     console.log(`  auto bright  ${status.autoBrightness.enabled ? 'on' : 'off'}`);
+  }
+  if (status.input) {
+    console.log(`  input        ${status.input.signal ? 'signal' : 'no signal'}`);
+  }
+  if (status.preset) {
+    console.log(`  preset       ${status.preset.preset}`);
   }
 
   console.log('Ports');
@@ -181,6 +189,19 @@ async function main() {
           console.log(`  colour supp  0x${(card.colorSupport ?? 0).toString(16)}`);
           console.log(`  config       ${(card.configBlock || '').slice(0, 64)}...`);
         }
+        break;
+      }
+
+      case 'preset': {
+        const value = args._[1];
+        const result =
+          value === undefined ? await device.getPreset() : await device.setPreset(Number(value));
+        console.log(JSON.stringify(result));
+        break;
+      }
+
+      case 'input': {
+        console.log(JSON.stringify(await device.getInputStatus()));
         break;
       }
 
