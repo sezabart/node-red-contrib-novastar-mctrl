@@ -68,6 +68,13 @@
   </div>
 </script>
 
+<script type="text/html" data-template-name="novastar-autobright">
+  <div class="form-row">
+    <label for="node-input-device"><i class="fa fa-plug"></i> Device</label>
+    <input type="text" id="node-input-device">
+  </div>
+</script>
+
 <script type="text/html" data-template-name="novastar-display">
   <div class="form-row">
     <label for="node-input-device"><i class="fa fa-plug"></i> Device</label>
@@ -106,6 +113,13 @@
   <p><code>msg.payload</code> accepts <code>0-100</code> (percent), <code>"75"</code>,
      <code>{ percent: 75 }</code> or <code>{ raw: 191 }</code>.</p>
   <p>In <em>Auto</em> mode, <code>msg.topic === "get"</code> triggers a read instead of a write.</p>
+</script>
+
+<script type="text/html" data-help-name="novastar-autobright">
+  <p>Toggles hardware auto-brightness on the sending card.</p>
+  <p><code>msg.payload</code>: <code>true</code>/<code>false</code>, <code>"on"</code>/<code>"off"</code>, <code>1</code>/<code>0</code>.</p>
+  <p>When enabled, the sender adjusts global brightness from its own ambient
+     sensor. Do not enable it while the sensor is pointed at the panel itself.</p>
 </script>
 
 <script type="text/html" data-help-name="novastar-display">
@@ -170,6 +184,24 @@
     icon: 'font-awesome/fa-sun-o',
     label: function () {
       return this.name || 'nova brightness';
+    },
+    labelStyle: function () {
+      return this.name ? 'node_label_italic' : '';
+    }
+  });
+
+  RED.nodes.registerType('novastar-autobright', {
+    category: 'novastar',
+    color: '#2b6cb0',
+    defaults: {
+      name: { value: '' },
+      device: { type: 'novastar-config', required: true }
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-sun-o',
+    label: function () {
+      return this.name || 'nova auto-bright';
     },
     labelStyle: function () {
       return this.name ? 'node_label_italic' : '';

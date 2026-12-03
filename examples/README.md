@@ -8,7 +8,12 @@
   response curve, so a wall that stops tracking is visible at a glance
 - a lux gauge
 - a brightness slider (0–100 %)
+- a **hardware auto-brightness toggle** (kept in sync from the card's state)
 - "test red" / "normal" buttons
+
+The sensor is mounted **above** the display, facing ambient light — so lux is
+independent of what the wall is showing and the scatter is a genuine health
+signal.
 
 > The earlier version of this flow used the deprecated `node-red-dashboard`
 > (classic) nodes. This one requires Dashboard 2.0
@@ -51,9 +56,12 @@ http://<node-red>:1880/dashboard/led-wall
 - The line chart and gauge are fed from `msg.metrics.lux` (the ambient
   sensor), not from the card's brightness setting.
 - The scatter is fed by `ns_xy`, which turns each status poll into
-  `{ x: brightness.percent, y: lux }`. If the wall is healthy the points sit on
-  a stable curve; a drifting or flat cluster means the sensor or the panel is
-  no longer tracking. That is the hook for a future alert.
+  `{ x: brightness.percent, y: lux }`. Because the sensor reads ambient light
+  rather than the panel, healthy points sit on a stable curve; a drifting or
+  flat cluster means the sensor or the brightness response is no longer
+  tracking. That is the hook for a future alert.
+- The auto-brightness switch is fed back from `status.autoBrightness`
+  (`ns_absync`), so it always shows the card's actual state.
 - The status node emits the full object on `msg.payload`; the DB/log side can
   forward that straight to the supervisor over MQTT or TCP.
 - Brightness and test patterns are broadcast-ish: the slider affects the whole

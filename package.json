@@ -41,7 +41,8 @@
       "novastar-config": "nodes/novastar-config.js",
       "novastar-status": "nodes/novastar-status.js",
       "novastar-brightness": "nodes/novastar-brightness.js",
-      "novastar-display": "nodes/novastar-display.js"
+      "novastar-display": "nodes/novastar-display.js",
+      "novastar-autobright": "nodes/novastar-autobright.js"
     }
   }
 }

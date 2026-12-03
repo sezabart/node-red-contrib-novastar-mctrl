@@ -39,6 +39,7 @@ const NODE_FILES = [
   'novastar-status',
   'novastar-brightness',
   'novastar-display',
+  'novastar-autobright',
 ];
 
 test('node modules register themselves', () => {
