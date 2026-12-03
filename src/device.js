@@ -333,6 +333,44 @@ class NovastarDevice {
   }
 
   /**
+   * Receiving-card drive configuration (what NovaLCT's "Receiving Card" page
+   * shows). `scanMode` is the literal scan divisor: 1 = static, 6 = 1/6.
+   */
+  async getCardConfig(port = 0, index = 0) {
+    const out = { port: port + 1, index };
+
+    try {
+      const [scan] = await this.read(Registers.SCAN_MODE, 1, { port, index });
+      out.scanMode = scan;
+      out.scanLabel = scan === 1 ? '1/1 (static)' : `1/${scan}`;
+    } catch (err) {
+      out.scanModeError = err.message;
+    }
+
+    try {
+      [out.colorInfo] = await this.read(Registers.COLOR_INFO, 1, { port, index });
+    } catch (err) {
+      out.colorInfoError = err.message;
+    }
+
+    try {
+      [out.colorSupport] = await this.read(Registers.COLOR_SUPPORT_INFO, 1, { port, index });
+    } catch (err) {
+      out.colorSupportError = err.message;
+    }
+
+    try {
+      out.configBlock = (
+        await this.read(Registers.CONFIG_BLOCK, 256, { port, index })
+      ).toString('hex');
+    } catch (err) {
+      out.configBlockError = err.message;
+    }
+
+    return out;
+  }
+
+  /**
    * Probe one output port: read the receiving card config block at index 0.
    * A port with no chain answers with ack != 0 (the MCTRL300 does exactly this).
    */

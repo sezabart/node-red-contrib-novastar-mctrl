@@ -11,6 +11,7 @@ Usage:
   nova info     [--json]
   nova screen   [--json]          size, offset, physical size
   nova region   [portIndex]       pixel region of one output port
+  nova card     [portIndex]       receiving-card scan mode / colour config
   nova light    [--no-trigger]    ambient light sensor (lux)
   nova brightness [0-100]         get, or set percent
   nova brightness --raw 0-255     get, or set raw value
@@ -153,6 +154,20 @@ async function main() {
         const region = await device.getScreenRegion(port);
         if (args.json) console.log(JSON.stringify(region, null, 2));
         else console.log(`port ${region.port}: ${region.width}x${region.height} at +${region.x}+${region.y}`);
+        break;
+      }
+
+      case 'card': {
+        const port = args._[1] !== undefined ? Number(args._[1]) : 0;
+        const card = await device.getCardConfig(port);
+        if (args.json) console.log(JSON.stringify(card, null, 2));
+        else {
+          console.log(`card on port ${card.port}:`);
+          console.log(`  scan mode    ${card.scanMode} (${card.scanLabel})`);
+          console.log(`  colour info  0x${(card.colorInfo ?? 0).toString(16)}`);
+          console.log(`  colour supp  0x${(card.colorSupport ?? 0).toString(16)}`);
+          console.log(`  config       ${(card.configBlock || '').slice(0, 64)}...`);
+        }
         break;
       }
 

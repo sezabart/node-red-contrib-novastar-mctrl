@@ -76,6 +76,9 @@ const Registers = Object.freeze({
 
   // --- receiving card (deviceType 1) ------------------------------------
   CONFIG_BLOCK: 0x02000000, // verified: 256-byte card config block
+  SCAN_MODE: 0x0200000d, // verified: 6 = 1/6 scan (1 = static)
+  COLOR_INFO: 0x02000130, // verified read (0xff on this card)
+  COLOR_SUPPORT_INFO: 0x02000225, // verified read (0x33 on this card)
   BRIGHTNESS: 0x02000001, // verified: 1 byte, 0..255 (255 = 100%)
   FIRMWARE_BLOCK: 0x02000008, // card data, offset 8 of CONFIG_BLOCK on MCTRL300
   TEST_PATTERN: 0x02000101, // verified write: 1 = normal, 2..9 patterns

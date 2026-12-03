@@ -31,6 +31,9 @@ function fakeMctrl300() {
     if (sender && req.address === Registers.PORT_OFFSET_X) return { data: Buffer.from([0x00, 0x00]) };
     if (sender && req.address === Registers.PORT_OFFSET_Y) return { data: Buffer.from([0x00, 0x00]) };
     if (sender && req.address === Registers.LIGHT_SENSOR) return { data: Buffer.from([0x23, 0x80]) };
+    if (!sender && req.address === Registers.SCAN_MODE) return { data: Buffer.from([0x06]) };
+    if (!sender && req.address === Registers.COLOR_INFO) return { data: Buffer.from([0xff]) };
+    if (!sender && req.address === Registers.COLOR_SUPPORT_INFO) return { data: Buffer.from([0x33]) };
 
     if (!sender && req.address === Registers.BRIGHTNESS) {
       if (req.port !== 0) return { ack: 1, data: Buffer.alloc(0) };
@@ -211,6 +214,16 @@ test('pitch is configuration, not status', async () => {
 test('getPhysicalSize refuses to invent a pitch', async () => {
   const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
   await assert.rejects(() => device.getPhysicalSize(), /pitch is not configured/);
+});
+
+test('reads card scan mode and colour config', async () => {
+  const device = new NovastarDevice(fakeMctrl300(), { ports: 2 });
+  const cfg = await device.getCardConfig(0);
+  assert.equal(cfg.scanMode, 6);
+  assert.equal(cfg.scanLabel, '1/6');
+  assert.equal(cfg.colorInfo, 0xff);
+  assert.equal(cfg.colorSupport, 0x33);
+  assert.ok(cfg.configBlock.startsWith('1c4d'));
 });
 
 test('reads the ambient light sensor', async () => {
