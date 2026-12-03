@@ -158,7 +158,8 @@
     "wires": [
       [
         "ns_fmt",
-        "ns_metrics"
+        "ns_metrics",
+        "ns_xy"
       ]
     ]
   },
@@ -200,6 +201,26 @@
       [
         "ns_chart",
         "ns_gauge"
+      ]
+    ]
+  },
+  {
+    "id": "ns_xy",
+    "type": "function",
+    "z": "ns_flow",
+    "name": "lux vs brightness",
+    "func": "const s = msg.payload || {};\nconst b = s.brightness ? s.brightness.percent : null;\nconst l = s.light && s.light.valid ? s.light.lux : null;\nif (b == null || l == null) return null;\nreturn { topic: \"lux vs brightness\", payload: { x: b, y: l } };",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 220,
+    "wires": [
+      [
+        "ns_scatter"
       ]
     ]
   },
@@ -464,6 +485,64 @@
     "device": "ns_cfg",
     "x": 340,
     "y": 400,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ns_scatter",
+    "type": "ui-chart",
+    "z": "ns_flow",
+    "group": "ns_grp_status",
+    "order": 3,
+    "width": 6,
+    "height": 6,
+    "name": "",
+    "label": "lux vs brightness",
+    "chartType": "scatter",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "brightness %",
+    "xAxisProperty": "x",
+    "xAxisPropertyType": "property",
+    "xAxisType": "linear",
+    "xAxisFormat": "",
+    "xAxisFormatType": "auto",
+    "xmin": 0,
+    "xmax": 100,
+    "yAxisLabel": "lux",
+    "yAxisProperty": "y",
+    "yAxisPropertyType": "property",
+    "ymin": 0,
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "circle",
+    "pointRadius": 4,
+    "showLegend": true,
+    "removeOlder": 1,
+    "removeOlderUnit": "3600",
+    "removeOlderPoints": "",
+    "colors": [
+      "#0095FF",
+      "#FF0000",
+      "#FF7F0E",
+      "#2CA02C",
+      "#A347E1"
+    ],
+    "textColor": [
+      "#666666"
+    ],
+    "textColorDefault": true,
+    "gridColor": [
+      "#e5e5e5"
+    ],
+    "gridColorDefault": true,
+    "className": "",
+    "interpolation": "linear",
+    "x": 700,
+    "y": 240,
     "wires": [
       []
     ]

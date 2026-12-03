@@ -4,6 +4,8 @@
 
 - a status panel (serial, screen region, brightness, card temp/voltage, lux)
 - a live line chart of the **ambient light sensor (lux)**
+- a **scatter of lux vs brightness** (x = brightness %, y = lux) — the sensor
+  response curve, so a wall that stops tracking is visible at a glance
 - a lux gauge
 - a brightness slider (0–100 %)
 - "test red" / "normal" buttons
@@ -46,9 +48,12 @@ http://<node-red>:1880/dashboard/led-wall
 
 ## Notes
 
-- The chart and gauge are fed from `msg.metrics.lux` (the ambient sensor), not
-  from the card's brightness setting. Add another series by editing the `lux`
-  function node.
+- The line chart and gauge are fed from `msg.metrics.lux` (the ambient
+  sensor), not from the card's brightness setting.
+- The scatter is fed by `ns_xy`, which turns each status poll into
+  `{ x: brightness.percent, y: lux }`. If the wall is healthy the points sit on
+  a stable curve; a drifting or flat cluster means the sensor or the panel is
+  no longer tracking. That is the hook for a future alert.
 - The status node emits the full object on `msg.payload`; the DB/log side can
   forward that straight to the supervisor over MQTT or TCP.
 - Brightness and test patterns are broadcast-ish: the slider affects the whole
