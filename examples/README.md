@@ -2,7 +2,9 @@
 
 `flow-led-wall.json` is a **FlowFuse Dashboard 2.0** flow with:
 
-- a status panel (serial, screen region, brightness, card temp/voltage, lux)
+- a status panel with a **freshness badge** — LIVE / STALE / OFFLINE / READ
+  ERROR plus the reading's age — and the key numbers (brightness, ambient
+  lux, card temp/voltage, screen region) as large glanceable tiles
 - a live line chart of the **ambient light sensor (lux)**
 - a **scatter of lux vs brightness** (x = brightness %, y = lux) — the sensor
   response curve, so a wall that stops tracking is visible at a glance
@@ -53,6 +55,20 @@ http://<node-red>:1880/dashboard/led-wall
 
 ## Notes
 
+- The status panel is a `ui-template` (`ns_view`) fed by `ns_fmt`, which
+  marshals each snapshot into a small view model. A 1 s `age tick` re-sends it
+  so the age counts up without extra device I/O, and a `catch` node feeds read
+  failures back in. The snapshot is cached in flow context, so a dead link
+  keeps showing the last values — dimmed, with the state spelled out:
+
+  | state | meaning |
+  |---|---|
+  | **LIVE** | read within the last 12 s (two missed polls) |
+  | **STALE** | 12–60 s old; values held, dimmed |
+  | **OFFLINE** | nothing for over 60 s; values held, dimmed |
+  | **READ ERROR** | the last read threw (unplugged USB, port busy, no reply) |
+
+  Thresholds are the `LIVE_MS` / `STALE_MS` constants at the top of `ns_fmt`.
 - The line chart and gauge are fed from `msg.metrics.lux` (the ambient
   sensor), not from the card's brightness setting.
 - The scatter is fed by `ns_xy`, which turns each status poll into

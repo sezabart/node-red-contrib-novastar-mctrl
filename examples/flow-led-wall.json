@@ -168,19 +168,19 @@
     "id": "ns_fmt",
     "type": "function",
     "z": "ns_flow",
-    "name": "format text",
-    "func": "const s = msg.payload || {};\nconst c = s.controller || {};\nconst sc = s.screen || {};\nconst p = (s.ports || []).find((x) => x.present) || {};\nconst lines = [\n  `serial ${c.serial || '?'}  ${c.transport || ''}`,\n  `screen ${sc.width}x${sc.height} px at +${sc.x},${sc.y}`,\n  `brightness ${s.brightness ? s.brightness.percent + '%' : '?'}`,\n  `card ${p.present ? p.width + 'x' + p.height + ' px' : 'none'}` +\n    (p.present && p.temperatureC != null ? `  ${p.temperatureC.toFixed(1)} C / ${p.voltageV.toFixed(2)} V` : ''),\n  s.light && s.light.valid ? `light ${s.light.lux} lx` : 'light n/a',\n];\nmsg.payload = lines.join('\\n');\nreturn msg;",
+    "name": "status view",
+    "func": "// Builds the status-card view model for the dashboard.\n//\n// Inputs: a fresh snapshot (novastar-status), a caught read error, or the\n// 1 s \"age tick\" that only refreshes the age/freshness fields.\n//\n// The snapshot lives in flow context so a failed read or a dropped poll can\n// still show the last known values — clearly labelled as stale.\nconst LIVE_MS = 12000; // 5 s poll -> two missed polls still counts as fresh\nconst STALE_MS = 60000; // nothing for a minute -> treated as offline\n\nlet snap = flow.get('ns_snap') || null;\nconst p = msg.payload;\n\nif (msg.error) {\n  // novastar-status threw (USB unplugged, port busy, no reply, ...)\n  snap = { ...(snap || { at: 0 }), error: msg.error.message || String(msg.error) };\n  flow.set('ns_snap', snap);\n  node.status({ fill: 'red', shape: 'ring', text: 'read failed' });\n} else if (p && p.controller) {\n  snap = { at: Date.now(), data: p, error: null };\n  flow.set('ns_snap', snap);\n  node.status({ fill: p.ok ? 'green' : 'yellow', shape: 'dot', text: 'snapshot' });\n}\n\nconst data = (snap && snap.data) || {};\nconst ageMs = snap && snap.at ? Date.now() - snap.at : null;\nconst c = data.controller || {};\nconst sc = data.screen || {};\nconst ports = data.ports || [];\nconst cards = ports.filter((x) => x.present);\nconst card = cards[0] || null;\n\nlet level = 'offline';\nif (ageMs != null) {\n  if (ageMs > STALE_MS) level = 'offline';\n  else if (ageMs > LIVE_MS) level = 'stale';\n  else level = 'live';\n  if (snap.error && level !== 'offline') level = 'error';\n}\n\nmsg.payload = {\n  at: (snap && snap.at) || null,\n  ageMs,\n  level,\n  error: (snap && snap.error) || null,\n  warnings: (data.errors || []).map((e) => `${e.section}: ${e.message}`),\n  model: c.model || null,\n  serial: c.serial || null,\n  transport: c.transport || null,\n  screen: {\n    width: sc.width ?? null,\n    height: sc.height ?? null,\n    x: sc.x ?? 0,\n    y: sc.y ?? 0,\n  },\n  brightness: data.brightness\n    ? { percent: data.brightness.percent, raw: data.brightness.raw }\n    : null,\n  light: data.light && data.light.valid ? { lux: data.light.lux } : null,\n  auto: !!(data.autoBrightness && data.autoBrightness.enabled),\n  card: card\n    ? {\n        width: card.width,\n        height: card.height,\n        tempC: card.temperatureC ?? null,\n        voltageV: card.voltageV ?? null,\n      }\n    : null,\n  cards: cards.length,\n  ports: ports.length,\n};\n\nreturn msg;\n",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 500,
+    "x": 520,
     "y": 60,
     "wires": [
       [
-        "ns_text"
+        "ns_view"
       ]
     ]
   },
@@ -226,28 +226,28 @@
     ]
   },
   {
-    "id": "ns_text",
-    "type": "ui-text",
+    "id": "ns_view",
+    "type": "ui-template",
     "z": "ns_flow",
     "group": "ns_grp_status",
+    "page": "",
+    "ui": "",
+    "name": "status card",
     "order": 1,
     "width": 8,
     "height": 5,
-    "name": "",
-    "label": "MCTRL",
-    "format": "{{msg.payload}}",
-    "layout": "row-spread",
-    "style": false,
-    "font": "Helvetica",
-    "fontSize": 16,
-    "color": "#717171",
-    "wrapText": true,
+    "head": "",
+    "format": "<template>\n  <div class=\"ns-card\" :class=\"'ns-' + level\">\n    <div class=\"ns-head\">\n      <span class=\"ns-pill\"><i class=\"ns-dot\"></i>{{ stateLabel }}</span>\n      <span class=\"ns-age\">{{ ageLabel }}</span>\n      <span class=\"ns-grow\"></span>\n      <span class=\"ns-model\">{{ modelLabel }}</span>\n    </div>\n\n    <div class=\"ns-stats\">\n      <div class=\"ns-cell\">\n        <div class=\"ns-k\">brightness</div>\n        <div class=\"ns-v\"><span class=\"ns-num\">{{ bright.num }}</span><span class=\"ns-unit\" v-if=\"bright.unit\">{{ bright.unit }}</span></div>\n        <div class=\"ns-sub\">{{ bright.sub }}</div>\n      </div>\n      <div class=\"ns-cell\">\n        <div class=\"ns-k\">ambient light</div>\n        <div class=\"ns-v\"><span class=\"ns-num\">{{ light.num }}</span><span class=\"ns-unit\" v-if=\"light.unit\">{{ light.unit }}</span></div>\n        <div class=\"ns-sub\">{{ light.sub }}</div>\n      </div>\n      <div class=\"ns-cell\">\n        <div class=\"ns-k\">receiving card</div>\n        <div class=\"ns-v\"><span class=\"ns-num\">{{ card.num }}</span><span class=\"ns-unit\" v-if=\"card.unit\">{{ card.unit }}</span></div>\n        <div class=\"ns-sub\">{{ card.sub }}</div>\n      </div>\n      <div class=\"ns-cell\">\n        <div class=\"ns-k\">screen</div>\n        <div class=\"ns-v\"><span class=\"ns-num\">{{ screen.num }}</span><span class=\"ns-unit\" v-if=\"screen.unit\">{{ screen.unit }}</span></div>\n        <div class=\"ns-sub\">{{ screen.sub }}</div>\n      </div>\n    </div>\n\n    <div class=\"ns-foot\">\n      <span class=\"ns-meta\">{{ metaLabel }}</span>\n      <span class=\"ns-grow\"></span>\n      <span class=\"ns-warn\" v-if=\"warnLabel\" :title=\"warnTitle\">{{ warnLabel }}</span>\n    </div>\n    <div class=\"ns-error\" v-if=\"errorLabel\">{{ errorLabel }}</div>\n  </div>\n</template>\n\n<script>\nexport default {\n  computed: {\n    p() {\n      return (this.msg && this.msg.payload) || {};\n    },\n    level() {\n      return this.p.level || 'offline';\n    },\n    stateLabel() {\n      return { live: 'live', stale: 'stale', offline: 'offline', error: 'read error' }[this.level] || 'offline';\n    },\n    ageLabel() {\n      const at = this.p.at;\n      if (!at) return 'no data yet';\n      const ago = this.duration(this.p.ageMs);\n      if (this.level === 'live') return 'updated ' + ago + ' ago';\n      return 'last update ' + this.clock(at) + ' · ' + ago + ' ago';\n    },\n    modelLabel() {\n      const p = this.p;\n      const bits = [];\n      if (p.model) bits.push(p.model);\n      if (p.transport) bits.push(String(p.transport).replace(/^[a-z]+:\\/\\//, ''));\n      return bits.join(' · ');\n    },\n    bright() {\n      const b = this.p.brightness;\n      if (!b) return { num: '—', unit: '', sub: 'no reading' };\n      const sub = b.raw != null ? 'raw ' + b.raw : 'hardware value';\n      return {\n        num: b.percent != null ? b.percent.toFixed(1) : '—',\n        unit: '%',\n        sub,\n      };\n    },\n    light() {\n      const l = this.p.light;\n      if (!l || l.lux == null) return { num: '—', unit: '', sub: 'sensor n/a' };\n      return {\n        num: String(l.lux),\n        unit: 'lx',\n        sub: this.p.auto ? 'auto-bright on' : 'auto-bright off',\n      };\n    },\n    card() {\n      const c = this.p.card;\n      if (!c) return { num: '—', unit: '', sub: 'no receiving card' };\n      return {\n        num: c.tempC != null ? c.tempC.toFixed(1) : '—',\n        unit: c.tempC != null ? '°C' : '',\n        sub: c.voltageV != null ? c.voltageV.toFixed(2) + ' V' : 'no telemetry',\n      };\n    },\n    screen() {\n      const s = this.p.screen || {};\n      const sub = 'offset +' + (s.x || 0) + ',+' + (s.y || 0);\n      if (!s.width || !s.height) return { num: '—', unit: '', sub };\n      return { num: s.width + '×' + s.height, unit: 'px', sub };\n    },\n    metaLabel() {\n      const p = this.p;\n      const bits = [];\n      if (p.serial) bits.push('serial ' + p.serial);\n      if (p.ports) bits.push(p.cards + '/' + p.ports + ' cards received');\n      return bits.join(' · ');\n    },\n    warnTitle() {\n      return (this.p.warnings || []).join('\\n');\n    },\n    warnLabel() {\n      const w = this.p.warnings || [];\n      if (!w.length) return '';\n      return w.length + ' partial read' + (w.length > 1 ? 's' : '');\n    },\n    errorLabel() {\n      if (!this.p.error) return '';\n      return 'read failed: ' + this.p.error;\n    },\n  },\n  methods: {\n    duration(ms) {\n      if (ms == null) return '?';\n      const s = Math.max(0, Math.round(ms / 1000));\n      if (s < 60) return s + ' s';\n      const m = Math.floor(s / 60);\n      if (m < 60) return s % 60 ? m + ' m ' + (s % 60) + ' s' : m + ' m';\n      const h = Math.floor(m / 60);\n      return h + ' h ' + (m % 60) + ' m';\n    },\n    clock(ms) {\n      return new Date(ms).toLocaleTimeString([], {\n        hour: '2-digit',\n        minute: '2-digit',\n        second: '2-digit',\n        hour12: false,\n      });\n    },\n  },\n};\n</script>\n\n<style>\n.ns-card {\n  height: 100%;\n  display: flex;\n  flex-direction: column;\n  justify-content: center;\n  gap: 6px;\n  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;\n  color: #1e2229;\n}\n.ns-card * {\n  box-sizing: border-box;\n}\n.ns-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-height: 22px;\n}\n.ns-grow {\n  flex: 1 1 auto;\n}\n.ns-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 2px 9px 2px 8px;\n  border-radius: 999px;\n  font-size: 11px;\n  font-weight: 700;\n  letter-spacing: 0.07em;\n  text-transform: uppercase;\n  white-space: nowrap;\n}\n.ns-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: currentColor;\n  flex: none;\n}\n.ns-live .ns-pill {\n  color: #0b7a4b;\n  background: #e3f6ec;\n}\n.ns-live .ns-dot {\n  animation: ns-pulse 2s ease-in-out infinite;\n}\n.ns-stale .ns-pill {\n  color: #8a5a06;\n  background: #fdf1d8;\n}\n.ns-error .ns-pill,\n.ns-offline .ns-pill {\n  color: #a12a2a;\n  background: #fde8e8;\n}\n@keyframes ns-pulse {\n  0%, 100% { opacity: 1; transform: scale(1); }\n  50% { opacity: 0.3; transform: scale(0.78); }\n}\n.ns-age {\n  font-size: 12px;\n  color: #5c6370;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n.ns-stale .ns-age {\n  color: #8a5a06;\n  font-weight: 600;\n}\n.ns-error .ns-age,\n.ns-offline .ns-age {\n  color: #a12a2a;\n  font-weight: 600;\n}\n.ns-model {\n  font-size: 11px;\n  color: #737a87;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.ns-stats {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  border-top: 1px solid #ececf1;\n  border-bottom: 1px solid #ececf1;\n}\n.ns-cell {\n  min-width: 0;\n  padding: 8px 10px 7px 0;\n}\n.ns-cell + .ns-cell {\n  border-left: 1px solid #f0f0f4;\n  padding-left: 12px;\n}\n.ns-k {\n  font-size: 10px;\n  font-weight: 600;\n  letter-spacing: 0.07em;\n  text-transform: uppercase;\n  color: #6f7683;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.ns-v {\n  display: flex;\n  align-items: baseline;\n  gap: 3px;\n  margin-top: 2px;\n}\n.ns-num {\n  font-size: clamp(22px, 2.2vw, 32px);\n  font-weight: 650;\n  line-height: 1.1;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n.ns-unit {\n  font-size: 13px;\n  font-weight: 500;\n  color: #737a87;\n}\n.ns-sub {\n  margin-top: 1px;\n  font-size: 11px;\n  color: #737a87;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.ns-stale .ns-stats,\n.ns-error .ns-stats,\n.ns-offline .ns-stats {\n  opacity: 0.62;\n}\n.ns-foot {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-height: 14px;\n  font-size: 11px;\n  color: #8a8f9a;\n}\n.ns-meta {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  font-variant-numeric: tabular-nums;\n}\n.ns-warn {\n  color: #8a5a06;\n  white-space: nowrap;\n}\n.ns-error {\n  font-size: 11px;\n  color: #a12a2a;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n@media (max-width: 700px) {\n  .ns-stats {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n  .ns-cell:nth-child(3) {\n    border-left: none;\n    padding-left: 0;\n    border-top: 1px solid #f0f0f4;\n  }\n  .ns-cell:nth-child(4) {\n    border-top: 1px solid #f0f0f4;\n  }\n  .ns-num {\n    font-size: 22px;\n  }\n  .ns-model {\n    display: none;\n  }\n}\n</style>\n",
+    "storeOutMessages": true,
+    "passthru": true,
+    "resendOnRefresh": true,
+    "templateScope": "local",
     "className": "",
-    "value": "payload",
-    "valueType": "msg",
-    "x": 680,
+    "x": 760,
     "y": 60,
-    "wires": []
+    "wires": [
+      []
+    ]
   },
   {
     "id": "ns_chart",
@@ -627,6 +627,48 @@
     "wires": [
       [
         "ns_switch"
+      ]
+    ]
+  },
+  {
+    "id": "ns_tick",
+    "type": "inject",
+    "z": "ns_flow",
+    "name": "age tick 1s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "1",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "2",
+    "topic": "tick",
+    "payload": "",
+    "payloadType": "date",
+    "x": 320,
+    "y": 180,
+    "wires": [
+      [
+        "ns_fmt"
+      ]
+    ]
+  },
+  {
+    "id": "ns_catch",
+    "type": "catch",
+    "z": "ns_flow",
+    "name": "read failed",
+    "scope": [
+      "ns_status"
+    ],
+    "uncaught": false,
+    "x": 520,
+    "y": 180,
+    "wires": [
+      [
+        "ns_fmt"
       ]
     ]
   }
