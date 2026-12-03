@@ -31,8 +31,7 @@ npm install /path/to/node-red-contrib-novastar-mctrl
 ```
 
 Node-RED 5 requires Node.js ≥ 22.9. On the test device that is provided by nvm
-(Node 23) for the `bart` user; the system Node 20 is left alone for
-the display service.
+for the dashboard user; the system Node is left alone for other services.
 
 Then **Import → Clipboard** the JSON, or drop it in as `flows.json`, and set in
 the `MCTRL300` config node:
@@ -84,6 +83,6 @@ http://<node-red>:1880/dashboard/led-wall
 - The auto-brightness switch is fed back from `status.autoBrightness`
   (`ns_absync`), so it always shows the card's actual state.
 - The status node emits the full object on `msg.payload`; the DB/log side can
-  forward that straight to the supervisor over MQTT or TCP.
+  forward that straight to a supervisor over MQTT or TCP.
 - Brightness and test patterns are broadcast-ish: the slider affects the whole
   wall, patterns go to every configured port.

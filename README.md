@@ -3,8 +3,8 @@
 Control NovaStar LED sending cards (**MCTRL300 / MCTRL600** family) over USB
 serial or Ethernet — a Node.js library, a CLI, and Node-RED nodes.
 
-Verified end-to-end on NovaStar MCTRL hardware. Verified end-to-end on a
-real **MCTRL300** driving a 500×1000 mm portrait cabinet from a Banana Pi M5.
+Verified end-to-end on a real **MCTRL300** driving a 500×1000 mm portrait
+cabinet from a Banana Pi M5.
 
 ```
 Controller
@@ -127,7 +127,8 @@ await device.freeze(false);
 
 Everything is promise-based and serialised (one request on the wire at a time,
 with timeouts and retries). Failures inside `getStatus()` land in `errors[]`
-instead of rejecting the call — that is the object to forward to the supervisor.
+instead of rejecting the call — that is the object to forward to your own
+supervisor.
 
 ### Configuration vs. status
 
@@ -175,12 +176,13 @@ A dashboard example with a live chart, slider and gauge is in
 [examples/flow-led-wall.json](examples/flow-led-wall.json) (see
 [examples/README.md](examples/README.md)).
 
-## the supervisor integration
+## Publishing status to a supervisor
 
-The library deliberately does not talk to the supervisor. The intended contract is:
+The library deliberately stays transport-agnostic — it does not publish
+anything itself. The intended contract is:
 
 1. NovaLCT configures the wall (size, position, brightness, pitch).
-2. The BPi comes online, calls `getStatus()` once.
+2. The host comes online and calls `getStatus()` once.
 3. It publishes that object as-is over MQTT or TCP.
 4. It keeps polling (5–30 s) and republishes; `msg.metrics` is there for the
    dashboard graphs.
@@ -191,7 +193,7 @@ The status object is stable and self-describing; see the field list above.
 
 The ambient sensor sits in front of the panel, so whatever is on the wall is
 the input to the loop. To put a known brightness up without going through
-the supervisor:
+the CMS:
 
 ```bash
 node cli.js brightness 100      # panel at full output
@@ -199,7 +201,7 @@ node tools/fbfill.js white      # solid white frame straight to /dev/fb0
 node cli.js light               # -> 944 lx
 ```
 
-Measured on the test cabinet (72×144 px, 6.94 mm) at 100 % brightness:
+Measured on the 72×144 px cabinet (6.94 mm pitch) at 100 % brightness:
 
 | frame | lux |
 |---|---|

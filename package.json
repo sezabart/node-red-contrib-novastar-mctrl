@@ -25,7 +25,6 @@
     "mctrl300",
     "mctrl600",
     "led",
-    "novastar",
     "node-red"
   ],
   "license": "MIT",
@@ -44,5 +43,13 @@
       "novastar-display": "nodes/novastar-display.js",
       "novastar-autobright": "nodes/novastar-autobright.js"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sezabart/node-red-contrib-novastar-mctrl.git"
+  },
+  "homepage": "https://github.com/sezabart/node-red-contrib-novastar-mctrl#readme",
+  "bugs": {
+    "url": "https://github.com/sezabart/node-red-contrib-novastar-mctrl/issues"
   }
 }

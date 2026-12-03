@@ -1,7 +1,7 @@
-# Deploying on the test device (node-red-host)
+# Deploying on the Node-RED host (Banana Pi)
 
-Node-RED 5 needs Node ≥ 22.9. Armbian ships Node 20, and `the display service`
-runs on that system Node, so the upgrade is scoped to the `bart` user via nvm:
+Node-RED 5 needs Node ≥ 22.9. Armbian ships Node 20, and other services run on
+that system Node, so the upgrade is scoped to the Node-RED user via nvm:
 
 ```bash
 . "$HOME/.nvm/nvm.sh"
@@ -37,5 +37,5 @@ available; the cron entry is the no-sudo stopgap.
 ## Dashboard
 
 ```
-http://node-red-host:1880/dashboard/led-wall
+http://<node-red-host>:1880/dashboard/led-wall
 ```
